@@ -29,6 +29,10 @@ class LedgerStore(private val context: Context) {
         if (st.accounts == null) st = st.copy(accounts = emptyList())
         if (st.parties == null) st = st.copy(parties = emptyList())
         if (st.txns == null) st = st.copy(txns = emptyList())
+        st = st.copy(
+            txns = st.txns.map { if (it.settleType == null) it.copy(settleType = "CASH") else it },
+            drafts = if (st.drafts == null) emptyList() else st.drafts.map { if (it.settleType == null) it.copy(settleType = "CASH") else it }
+        )
         if (st.attachments == null) st = st.copy(attachments = emptyList())
         if (st.logs == null) st = st.copy(logs = emptyList())
         if (st.chat == null) st = st.copy(chat = emptyList())
@@ -293,7 +297,8 @@ class LedgerStore(private val context: Context) {
     // ---------- 计算 ----------
     fun accountBalance(acc: Account): Double {
         var b = acc.initialBalance
-        state.txns.filter { !it.isDeleted && it.accountId == acc.id }.forEach {
+        // 赊账挂往来（CREDIT）不走账户，不影响账户余额
+        state.txns.filter { !it.isDeleted && it.accountId == acc.id && it.settle() != "CREDIT" }.forEach {
             if (it.direction == "IN") b += it.amount
             else if (it.direction == "OUT") b -= it.amount
         }
@@ -301,22 +306,34 @@ class LedgerStore(private val context: Context) {
     }
 
     /**
-     * 往来余额（单边净额模型）：
-     * - 客户（对方欠我方）：净额 = 期初应收 + 付给客户的钱(OUT，视为垫付/借出) - 收到客户的钱(IN，回款)
-     * - 店铺（我方欠对方）：净额 = 付给店铺的钱(OUT，还款/预付) + 店铺退给我方的钱(IN，冲减欠款) - 期初应付
-     * 净额 > 0 为应收（对方欠我方），< 0 为应付（我方欠对方）
+     * 往来余额（单边净额模型，区分实收实付与赊账挂账）：
+     * - 客户（应收 = 对方欠我方）：
+     *   net = 期初应收
+     *       + 赊账收入(CREDIT IN，赊销/欠我未收)  [欠款增加]
+     *       + 实付给客户(CASH OUT，垫付/借出)
+     *       − 实收客户款(CASH IN，回款/预收)
+     *       − 赊账冲减(CREDIT OUT，销售退回)
+     * - 店铺（应付 positive，用 net 负数表示我方欠对方）：
+     *   net = 实付店铺(CASH OUT) + 店铺退回(CASH IN) + 赊账冲减(CREDIT IN)
+     *       − 赊购挂账(CREDIT OUT，进货未付) − 期初应付
+     * net > 0 为应收（对方欠我方），< 0 为应付（我方欠对方）
      */
     fun partyBalance(p: Party): PartyBalance {
         val list = state.txns.filter { !it.isDeleted && it.partyId == p.id }
-        val inSum = list.filter { it.direction == "IN" }.sumOf { it.amount }
-        val outSum = list.filter { it.direction == "OUT" }.sumOf { it.amount }
+        val cash = list.filter { it.settle() != "CREDIT" }
+        val credit = list.filter { it.settle() == "CREDIT" }
+        val inSum = cash.filter { it.direction == "IN" }.sumOf { it.amount }
+        val outSum = cash.filter { it.direction == "OUT" }.sumOf { it.amount }
+        val creditIn = credit.filter { it.direction == "IN" }.sumOf { it.amount }
+        val creditOut = credit.filter { it.direction == "OUT" }.sumOf { it.amount }
         val initial = if (p.partyType == "店铺") p.initialPayable else p.initialReceivable
-        val net = if (p.partyType == "店铺") outSum + inSum - initial
-        else initial + outSum - inSum
+        val net = if (p.partyType == "店铺") outSum + inSum + creditIn - creditOut - initial
+        else initial + outSum - inSum + creditIn - creditOut
         return PartyBalance(
             receivable = if (net > 0) net else 0.0,
             payable = if (net < 0) -net else 0.0,
-            net = net, initial = initial, inSum = inSum, outSum = outSum
+            net = net, initial = initial, inSum = inSum, outSum = outSum,
+            creditIn = creditIn, creditOut = creditOut
         )
     }
 

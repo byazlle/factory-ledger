@@ -113,7 +113,7 @@ private fun LedgerList(store: LedgerStore, onOpen: (String) -> Unit) {
     var income = 0.0
     var expense = 0.0
     list.forEach {
-        if (store.moduleDirection(it.moduleId) != "TRANSFER") {
+        if (store.moduleDirection(it.moduleId) != "TRANSFER" && it.settle() != "CREDIT") {
             if (it.direction == "IN") income += it.amount
             if (it.direction == "OUT") expense += it.amount
         }
@@ -188,7 +188,7 @@ private fun LedgerList(store: LedgerStore, onOpen: (String) -> Unit) {
 private fun TxnCard(store: LedgerStore, t: Txn, onClick: () -> Unit) {
     AppCard(modifier = Modifier, padding = 0.dp, onClick = onClick) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            DirPill(t.direction)
+            DirectionBadge(t.direction, t.settle())
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.counterparty.ifBlank { store.moduleName(t.moduleId) }, fontSize = 14.sp, color = AppColors.Text, fontWeight = FontWeight.Medium)
@@ -205,12 +205,13 @@ private fun TxnCard(store: LedgerStore, t: Txn, onClick: () -> Unit) {
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
-                val sign = when (t.direction) { "IN" -> "+"; "OUT" -> "-"; else -> "" }
+                val credit = t.settle() == "CREDIT"
+                val sign = if (credit) "" else when (t.direction) { "IN" -> "+"; "OUT" -> "-"; else -> "" }
                 Text(
                     "$sign¥${money(t.amount)}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    color = when (t.direction) { "IN" -> AppColors.Success; "OUT" -> AppColors.Destructive; else -> AppColors.Muted }
+                    color = if (credit) AppColors.Warning else when (t.direction) { "IN" -> AppColors.Success; "OUT" -> AppColors.Destructive; else -> AppColors.Muted }
                 )
-                Text(store.accountName(t.accountId), fontSize = 11.sp, color = AppColors.Muted)
+                Text(if (credit) "挂往来·不动账户" else store.accountName(t.accountId), fontSize = 11.sp, color = AppColors.Muted)
             }
         }
     }
@@ -228,11 +229,12 @@ fun ReconcilePill(status: String) {
 @Composable
 private fun TxnFormDialog(store: LedgerStore, editing: Txn?, onDismiss: () -> Unit) {
     var direction by remember { mutableStateOf(editing?.direction ?: "OUT") }
+    var settleType by remember { mutableStateOf(editing?.settle() ?: "CASH") }
     var date by remember { mutableStateOf(editing?.txnDate ?: store.today()) }
     var amount by remember { mutableStateOf(editing?.amount?.let { if (it == Math.floor(it)) it.toLong().toString() else it.toString() } ?: "") }
-    var moduleId by remember { mutableStateOf(editing?.moduleId ?: "m-payment") }
+    var moduleId by remember { mutableStateOf(editing?.moduleId ?: store.defaultModuleFor("OUT")) }
     var categoryId by remember { mutableStateOf(editing?.categoryId ?: "") }
-    var accountId by remember { mutableStateOf(editing?.accountId ?: store.state.accounts.firstOrNull()?.id ?: "") }
+    var accountId by remember { mutableStateOf(editing?.accountId?.ifBlank { null } ?: store.state.accounts.firstOrNull()?.id ?: "") }
     var toAccountId by remember { mutableStateOf(store.state.accounts.getOrNull(1)?.id ?: "") }
     var partyId by remember { mutableStateOf(editing?.partyId ?: "") }
     var counterparty by remember { mutableStateOf(editing?.counterparty ?: "") }
@@ -251,6 +253,7 @@ private fun TxnFormDialog(store: LedgerStore, editing: Txn?, onDismiss: () -> Un
                     listOf("IN" to "收入", "OUT" to "支出", "TRANSFER" to "转账"), direction,
                     { newDir ->
                         direction = newDir
+                        settleType = "CASH"
                         moduleId = store.defaultModuleFor(newDir)
                         categoryId = ""
                         if (newDir == "TRANSFER" && accountId == toAccountId) {
@@ -258,6 +261,14 @@ private fun TxnFormDialog(store: LedgerStore, editing: Txn?, onDismiss: () -> Un
                         }
                     }
                 )
+                if (direction != "TRANSFER") {
+                    Label("结算方式")
+                    Segment(
+                        listOf("CASH" to "实收实付（走账户）", "CREDIT" to "赊账挂往来（不动账户）"),
+                        settleType,
+                        { settleType = it }
+                    )
+                }
                 AppField("日期（不能晚于今天）", date, { date = it })
                 AppField("金额（元）", amount, { amount = it })
                 if (direction == "TRANSFER") {
@@ -269,10 +280,18 @@ private fun TxnFormDialog(store: LedgerStore, editing: Txn?, onDismiss: () -> Un
                     Picker("资金模块", store.moduleName(moduleId), store.state.modules.filter { it.direction == direction }.ifEmpty { store.state.modules.filter { it.direction != "TRANSFER" } }.map { it.id to it.name }, { moduleId = it; categoryId = "" })
                     Picker("分类", store.categoryName(categoryId).ifEmpty { "无分类" },
                         listOf("" to "无分类") + store.state.categories.filter { it.moduleId == moduleId }.map { it.id to it.name }, { categoryId = it })
-                    Picker("资金账户", store.state.accounts.firstOrNull { it.id == accountId }?.name ?: "请选择",
-                        store.state.accounts.map { it.id to it.name }, { accountId = it })
-                    Picker("往来对象", store.state.parties.firstOrNull { it.id == partyId }?.name ?: "不挂往来",
-                        listOf("" to "不挂往来") + store.state.parties.map { it.id to it.name }, { partyId = it })
+                    if (settleType != "CREDIT") {
+                        Picker("资金账户", store.state.accounts.firstOrNull { it.id == accountId }?.name ?: "请选择",
+                            store.state.accounts.map { it.id to it.name }, { accountId = it })
+                    } else {
+                        Text("赊账挂往来：不动账户资金，只增加往来应收/应付。", fontSize = 11.sp, color = AppColors.Muted)
+                    }
+                    Picker(
+                        if (settleType == "CREDIT") "往来对象（必选）" else "往来对象",
+                        store.state.parties.firstOrNull { it.id == partyId }?.name ?: if (settleType == "CREDIT") "请选择" else "不挂往来",
+                        (if (settleType == "CREDIT") emptyList() else listOf("" to "不挂往来")) + store.state.parties.map { it.id to it.name },
+                        { partyId = it }
+                    )
                     AppField("对方名称（选填）", counterparty, { counterparty = it })
                 }
                 AppField("备注 / 说明", remark, { remark = it })
@@ -294,18 +313,32 @@ private fun TxnFormDialog(store: LedgerStore, editing: Txn?, onDismiss: () -> Un
                         if (accountId.isBlank() || toAccountId.isBlank()) { error = "请选择转出和转入账户"; return@Button }
                         if (accountId == toAccountId) { error = "转出和转入账户不能相同"; return@Button }
                         if (isEditing) {
-                            store.updateTxn(editing!!.copy(txnDate = date, direction = direction, amount = amt, accountId = accountId, remark = remark))
+                            store.updateTxn(editing!!.copy(txnDate = date, direction = direction, amount = amt, accountId = accountId, remark = remark, settleType = "CASH"))
                         } else {
                             val tid = UUID.randomUUID().toString()
-                            store.addTxn(Txn(txnDate = date, direction = "OUT", amount = amt, moduleId = store.transferModuleId(), accountId = accountId, remark = remark, source = "手动", transferId = tid))
-                            store.addTxn(Txn(txnDate = date, direction = "IN", amount = amt, moduleId = store.transferModuleId(), accountId = toAccountId, remark = remark, source = "手动", transferId = tid))
+                            store.addTxn(Txn(txnDate = date, direction = "OUT", amount = amt, moduleId = store.transferModuleId(), accountId = accountId, remark = remark, source = "手动", transferId = tid, settleType = "CASH"))
+                            store.addTxn(Txn(txnDate = date, direction = "IN", amount = amt, moduleId = store.transferModuleId(), accountId = toAccountId, remark = remark, source = "手动", transferId = tid, settleType = "CASH"))
                         }
                     } else {
-                        if (accountId.isBlank()) { error = "请选择账户"; return@Button }
+                        val credit = settleType == "CREDIT"
+                        if (credit && partyId.isBlank() && counterparty.trim().isEmpty()) {
+                            error = "赊账挂往来必须选择往来对象（或填写对方名称）"; return@Button
+                        }
+                        if (!credit && accountId.isBlank()) { error = "请选择账户"; return@Button }
                         if (isEditing) {
-                            store.updateTxn(editing!!.copy(txnDate = date, direction = direction, amount = amt, moduleId = moduleId, categoryId = categoryId, accountId = accountId, partyId = partyId.ifEmpty { null }, counterparty = counterparty, remark = remark))
+                            store.updateTxn(editing!!.copy(
+                                txnDate = date, direction = direction, amount = amt, moduleId = moduleId,
+                                categoryId = categoryId, accountId = if (credit) "" else accountId,
+                                partyId = partyId.ifEmpty { null }, counterparty = counterparty, remark = remark,
+                                settleType = settleType
+                            ))
                         } else {
-                            store.addTxn(Txn(txnDate = date, direction = direction, amount = amt, moduleId = moduleId, categoryId = categoryId, accountId = accountId, partyId = partyId.ifEmpty { null }, counterparty = counterparty, remark = remark, source = "手动"))
+                            store.addTxn(Txn(
+                                txnDate = date, direction = direction, amount = amt, moduleId = moduleId,
+                                categoryId = categoryId, accountId = if (credit) "" else accountId,
+                                partyId = partyId.ifEmpty { null }, counterparty = counterparty, remark = remark,
+                                source = "手动", settleType = settleType
+                            ))
                         }
                     }
                     onDismiss()
@@ -348,14 +381,18 @@ private fun TxnDetailDialog(store: LedgerStore, t: Txn, onDismiss: () -> Unit, o
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DirPill(t.direction)
+                    DirectionBadge(t.direction, t.settle())
                     Text("¥ ${money(t.amount)}", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
                     if (t.archived) Pill("已归档", AppColors.Secondary, AppColors.Muted)
                 }
                 Text("日期：${t.txnDate}", fontSize = 13.sp)
                 Text("模块：${store.moduleName(t.moduleId)}", fontSize = 13.sp)
                 if (t.categoryId.isNotEmpty()) Text("分类：${store.categoryName(t.categoryId)}", fontSize = 13.sp)
-                Text("账户：${store.accountName(t.accountId)}", fontSize = 13.sp)
+                Text(
+                    "结算方式：" + (if (t.settle() == "CREDIT") "赊账挂往来（不动账户，只影响往来余额）" else "实收实付（走账户）"),
+                    fontSize = 13.sp
+                )
+                if (t.settle() != "CREDIT") Text("账户：${store.accountName(t.accountId)}", fontSize = 13.sp)
                 if (t.counterparty.isNotBlank()) Text("往来对象：${t.counterparty}", fontSize = 13.sp)
                 Text("凭证号：${t.voucherNo}", fontSize = 13.sp)
                 if (t.remark.isNotBlank()) Text("备注：${t.remark}", fontSize = 13.sp)
@@ -478,7 +515,7 @@ private fun ReportTab(store: LedgerStore) {
     }
 
     val list = store.state.txns.filter { t ->
-        !t.isDeleted && (startDate == null || t.txnDate >= startDate) && store.moduleDirection(t.moduleId) != "TRANSFER"
+        !t.isDeleted && (startDate == null || t.txnDate >= startDate) && store.moduleDirection(t.moduleId) != "TRANSFER" && t.settle() != "CREDIT"
     }
     val income = list.filter { it.direction == "IN" }.sumOf { it.amount }
     val expense = list.filter { it.direction == "OUT" }.sumOf { it.amount }

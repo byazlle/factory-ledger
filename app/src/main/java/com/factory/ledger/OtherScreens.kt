@@ -139,8 +139,10 @@ fun PartiesScreen(store: LedgerStore) {
                             }
                         }
                         Spacer(Modifier.height(4.dp))
+                        val creditTxt = (if (bal.creditIn > 0.005) " · 赊销挂应收 ¥${money(bal.creditIn)}" else "") +
+                                (if (bal.creditOut > 0.005) " · 赊购挂应付 ¥${money(bal.creditOut)}" else "")
                         Text(
-                            "期初 ¥${money(bal.initial)} · 已收 ¥${money(bal.inSum)} · 已付 ¥${money(bal.outSum)}",
+                            "期初 ¥${money(bal.initial)} · 已收 ¥${money(bal.inSum)} · 已付 ¥${money(bal.outSum)}$creditTxt",
                             fontSize = 11.sp, color = AppColors.Muted
                         )
                         if (p.remark.isNotBlank()) Text(p.remark, fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(top = 4.dp))
@@ -178,8 +180,10 @@ fun PartiesScreen(store: LedgerStore) {
                         fontSize = 13.sp, fontWeight = FontWeight.Medium, color = AppColors.Text
                     )
                     Spacer(Modifier.height(4.dp))
+                    val creditTxt2 = (if (bal.creditIn > 0.005) " · 赊销挂应收 ¥${money(bal.creditIn)}" else "") +
+                            (if (bal.creditOut > 0.005) " · 赊购挂应付 ¥${money(bal.creditOut)}" else "")
                     Text(
-                        "期初 ¥${money(bal.initial)} · 收到对方 ¥${money(bal.inSum)} · 付给对方 ¥${money(bal.outSum)}",
+                        "期初 ¥${money(bal.initial)} · 收到对方 ¥${money(bal.inSum)} · 付给对方 ¥${money(bal.outSum)}$creditTxt2",
                         fontSize = 11.sp, color = AppColors.Muted
                     )
                     Spacer(Modifier.height(8.dp))
@@ -187,7 +191,7 @@ fun PartiesScreen(store: LedgerStore) {
                     if (related.isEmpty()) Text("暂无关联流水。在记一笔或语音草稿里选择「往来对象」即可挂到该对象名下。", fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(top = 4.dp))
                     for (t in related) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            DirPill(t.direction)
+                            DirectionBadge(t.direction, t.settle())
                             Spacer(Modifier.width(6.dp))
                             Text("${t.txnDate}  ${t.remark.ifBlank { store.moduleName(t.moduleId) }}", fontSize = 12.sp, modifier = Modifier.weight(1f), color = AppColors.Text)
                             Text("¥${money(t.amount)}", fontSize = 12.sp, color = AppColors.Text)
@@ -220,10 +224,10 @@ private fun PartyFormDialog(store: LedgerStore, editing: Party?, onDismiss: () -
                 Segment(listOf("客户" to "客户（应收）", "店铺" to "店铺（应付）"), type, { type = it })
                 if (type == "客户") {
                     AppField("期初应收（客户已欠我方的钱）", initRecv, { initRecv = it })
-                    Text("客户后续回款（记收入并挂该客户）会冲减应收余额。", fontSize = 11.sp, color = AppColors.Muted)
+                    Text("客户后续回款（记收入并挂该客户）会冲减应收余额；语音说「张三欠我1000未收」直接增加应收。", fontSize = 11.sp, color = AppColors.Muted)
                 } else {
                     AppField("期初应付（我方已欠店铺的钱）", initPay, { initPay = it })
-                    Text("我方后续付款（记支出并挂该店铺）会冲减应付余额。", fontSize = 11.sp, color = AppColors.Muted)
+                    Text("我方后续付款（记支出并挂该店铺）会冲减应付余额；语音说「我欠老王1500」直接增加应付。", fontSize = 11.sp, color = AppColors.Muted)
                 }
                 AppField("备注", remark, { remark = it })
                 Segment(listOf("启用" to "启用", "停用" to "停用"), status, { status = it })
@@ -547,7 +551,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text("厂区收支台账 · 手机端 v2.1.0", fontSize = 11.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 80.dp))
+        Text("厂区收支台账 · 手机端 v2.1.1", fontSize = 11.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 80.dp))
     }
 
     val mode = showPwdDialog

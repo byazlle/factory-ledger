@@ -33,10 +33,24 @@ object VoiceParser {
     private val RE_ADD_ACCOUNT = Regex("(?:新增|添加|加一个|加个|建立)\\s*账户\\s*([^\\s，,。.]+)")
     private val RE_ADD_PARTY = Regex("(?:新增|添加|加一个|加个|建立|登记|录入)\\s*(?:一个|个)?\\s*(客户|店铺|供应商|供货商|借款方|欠款方|收款方)?\\s*([^\\s，,。.]+)")
     private val RE_QUERY = Regex("(?:查|查看|看|找|对账)\\s*([^\\s的，,。.]+?)(?:的账|的流水|的往来|的欠款|的借款)?[。.]*$")
-    private val RE_DIR = Regex("(转账|提现|转出|收入|回款|收到|进账|收|支|支出|付款|付|买|进货|采购|借款|欠款|贷)")
+    private val RE_DIR = Regex("(转账|提现|转出|收入|回款|收到|进账|还我|还款|还钱|收回|收|支|支出|付款|付|买|进货|采购|借款|欠款|贷)")
     private val RE_CLAUSE = Regex("[^,，、。;；]+")
     private val RE_AMOUNT_AR = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:元|块|块钱|元整)?")
     private val RE_AMOUNT_CN = Regex("([零一二两三四五六七八九十百千万亿]+)\\s*(?:元|块|块钱)")
+
+    // ---------- 赊账/挂账（欠款）语句规则 ----------
+    private val AMT = "(\\d+(?:\\.\\d+)?|[零一二两三四五六七八九十百千万亿]+)\\s*(?:元|块|块钱|元整)?"
+    // 我欠对方 → 应付增加：如「我欠老王1500」「欠老王1500未付」「应付老王1500」
+    private val RE_OWE_THEM = Regex("^(?:应付|挂应付|挂账|赊购|赊账|进货赊账)?\\s*(?:我|我方|咱|公司)?\\s*(?:还|尚)?欠\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结|未结清|先欠着|挂账|赊账)?[。.]*$")
+    private val RE_AP_PREFIX = Regex("^(?:应付|挂应付|挂账)\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结)?[。.]*$")
+    // 对方欠我 → 应收增加：如「张三欠我1000」「张三欠我1000块未收」「客户张三欠款1000」「应收张三1000」
+    private val RE_OWE_ME = Regex("^(?:应收|应收款|挂账|赊账|赊销|赊给|赊|销售给|卖给)?\\s*(?:客户|店铺)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:欠我|欠我方|还欠|尚欠|欠着|欠款|欠)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收款|未结|未结清|没结|没给|未付|先欠着|挂账|赊账)?[。.]*$")
+    private val RE_AR_PREFIX = Regex("^(?:应收|应收款|挂应收|挂账|赊销)\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未结)?[。.]*$")
+    // 赊销 / 赊购：如「卖货给张三1000未收」「从老王进货1500未付」
+    private val RE_CREDIT_SALE = Regex("^(?:卖货给|卖给|销售给|发货给|赊给|赊销给|赊销|赊)\\s*(?:客户)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收款|未结|未结清|没给|未付|先欠着|挂账|赊账)?[。.]*$")
+    private val RE_CREDIT_PURCHASE = Regex("^(?:从|向)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:处|那里|那)?\\s*(?:进货|采购|拿货|赊购)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结|未结清|先欠着|挂账|赊账)?[。.]*$")
+    // 以这些词开头的是收付款（现金往来），不按赊账处理
+    private val RE_PAY_VERB = Regex("^(收到|收|已收|回款|付给|付|已付|归还|已还)")
 
     fun chineseNumber(s: String): Double? {
         if (Regex("^\\d+(\\.\\d+)?$").matches(s)) return s.toDoubleOrNull()
@@ -67,8 +81,74 @@ object VoiceParser {
 
     private fun directionOf(s: String): String = when {
         Regex("转账|提现|转出").containsMatchIn(s) -> "TRANSFER"
+        Regex("还我|还款|还钱|收回").containsMatchIn(s) -> "IN"
         Regex("借款|欠款|贷").containsMatchIn(s) || Regex("收|收入|回款|收到|进账").containsMatchIn(s) -> "IN"
         else -> "OUT"
+    }
+
+    private fun parseAmount(s: String): Double? =
+        if (Regex("^\\d+(\\.\\d+)?$").matches(s)) s.toDoubleOrNull() else chineseNumber(s)
+
+    /**
+     * 赊账/欠款语句解析（不涉及账户资金，只影响往来应收/应付）：
+     * - 应收增加（客户欠我）：direction=IN, settleType=CREDIT → 客户应收 +
+     * - 应付增加（我欠店铺）：direction=OUT, settleType=CREDIT → 店铺应付 +
+     * 支持一句话多笔（逗号/顿号/分号分隔）。任一语段不符合则整体返回 null，走普通解析。
+     */
+    private fun parseCredit(
+        raw: String,
+        accounts: List<Account>,
+        parties: List<Party>,
+        today: String,
+        modules: List<ModuleDef>,
+        categories: List<CategoryDef>
+    ): List<DraftItem>? {
+        val r = raw.trim()
+        if (r.isEmpty()) return null
+        if (RE_PAY_VERB.containsMatchIn(r)) return null
+        val segs = r.split(Regex("[,，、;；]")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (segs.isEmpty()) return null
+        val out = mutableListOf<DraftItem>()
+        for (seg in segs) {
+            val oweMe = RE_OWE_ME.matchEntire(seg) ?: RE_AR_PREFIX.matchEntire(seg) ?: RE_CREDIT_SALE.matchEntire(seg)
+            if (oweMe != null) {
+                val name = cleanName(oweMe.groupValues[1])
+                val amt = parseAmount(oweMe.groupValues[2]) ?: return null
+                if (name.isEmpty()) return null
+                val exist = parties.firstOrNull { it.name == name || it.name.contains(name) }
+                val moduleId = moduleOf(seg, "IN", modules, categories)
+                out.add(
+                    DraftItem(
+                        id = UUID.randomUUID().toString(), date = today, direction = "IN",
+                        amount = formatAmount(amt), moduleId = moduleId,
+                        categoryId = categoryOf(seg, moduleId, categories),
+                        accountId = "", partyName = exist?.name ?: name,
+                        partyType = exist?.partyType ?: "客户", settleType = "CREDIT"
+                    )
+                )
+                continue
+            }
+            val oweThem = RE_OWE_THEM.matchEntire(seg) ?: RE_AP_PREFIX.matchEntire(seg) ?: RE_CREDIT_PURCHASE.matchEntire(seg)
+            if (oweThem != null) {
+                val name = cleanName(oweThem.groupValues[1])
+                val amt = parseAmount(oweThem.groupValues[2]) ?: return null
+                if (name.isEmpty()) return null
+                val exist = parties.firstOrNull { it.name == name || it.name.contains(name) }
+                val moduleId = moduleOf(seg, "OUT", modules, categories)
+                out.add(
+                    DraftItem(
+                        id = UUID.randomUUID().toString(), date = today, direction = "OUT",
+                        amount = formatAmount(amt), moduleId = moduleId,
+                        categoryId = categoryOf(seg, moduleId, categories),
+                        accountId = "", partyName = exist?.name ?: name,
+                        partyType = exist?.partyType ?: "店铺", settleType = "CREDIT"
+                    )
+                )
+                continue
+            }
+            return null
+        }
+        return out.ifEmpty { null }
     }
 
     /** 模块匹配：分类名命中 → 模块名命中 → 内置关键词 → 该方向第一个模块 */
@@ -151,12 +231,12 @@ object VoiceParser {
             "进货", "采购", "款项", "货款", "货品", "电费", "水费", "杂费", "工资", "费用",
             "房租", "车间", "店铺", "客户", "工厂", "仓库", "材料", "现金", "银行卡", "微信",
             "支付宝", "钱款", "现款", "货", "元", "块", "借款", "欠款", "欠款方", "借款方",
-            "供货商", "供应商", "收款", "收账"
+            "供货商", "供应商", "收款", "收账", "还我", "还款", "还钱", "挂账", "赊账"
         )
         noise.forEach { r = r.replace(it, "") }
         r = r.replace(Regex("\\d+(\\.\\d+)?"), "")
         r = r.replace(Regex("[^\\u4e00-\\u9fa5]"), "")
-        r = r.replace(Regex("^[项款钱货费]+"), "").replace(Regex("[项款钱货费]+$"), "")
+        r = r.replace(Regex("^[收付还欠借给项款钱货费]+"), "").replace(Regex("[项款钱货费]+$"), "")
         val name = r.take(6)
         return PartyHit(null, if (name.length >= 2) name else "", partyTypeOf(text), false)
     }
@@ -215,6 +295,9 @@ object VoiceParser {
             val n = cleanName(arg)
             if (n.isNotEmpty()) return ParseResult.AddParty(n, partyTypeOf(m.groupValues[1]))
         }
+
+        // 赊账/欠款语句：优先识别（不动账户，只挂往来）
+        parseCredit(r, accounts, parties, today, modules, categories)?.let { return ParseResult.Entries(it) }
 
         val amounts = extractAmounts(r)
         if (amounts.isEmpty()) {

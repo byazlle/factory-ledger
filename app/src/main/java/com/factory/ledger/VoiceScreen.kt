@@ -120,12 +120,16 @@ fun VoiceScreen(
         else -> "离线语音包已安装时优先用离线，否则用系统语音"
     }
 
+    fun draftDirLabel(d: DraftItem): String =
+        if (d.settle() == "CREDIT") (if (d.direction == "OUT") "挂应付" else "挂应收") else dirLabel(d.direction)
+
     fun entriesDetail(entries: List<DraftItem>): String =
         entries.mapIndexed { i, d ->
             val party = if (d.partyName.isNotBlank()) " · 往来：${d.partyName}" else ""
-            "${i + 1}. ${dirLabel(d.direction)} ¥${d.amount} · ${store.moduleName(d.moduleId)}" +
+            val acc = if (d.settle() == "CREDIT") "不涉及账户" else store.accountName(d.accountId)
+            "${i + 1}. ${draftDirLabel(d)} ¥${d.amount} · ${store.moduleName(d.moduleId)}" +
                     (if (d.categoryId.isNotBlank()) "/${store.categoryName(d.categoryId)}" else "") +
-                    " · ${store.accountName(d.accountId)}$party"
+                    " · $acc$party"
         }.joinToString("\n")
 
     fun handleText(raw: String) {
@@ -237,15 +241,19 @@ fun VoiceScreen(
         var bad = 0
         for (d in drafts) {
             val amt = d.amount.trim().toDoubleOrNull()
-            if (d.date.isBlank() || d.date > today || amt == null || amt <= 0 || d.accountId.isBlank()) bad += 1
-            else valid.add(d)
+            val credit = d.settle() == "CREDIT"
+            val ok = d.date.isNotBlank() && d.date <= today && amt != null && amt > 0 &&
+                    (if (credit) d.partyName.isNotBlank() else d.accountId.isNotBlank())
+            if (!ok) bad += 1 else valid.add(d)
         }
         if (valid.isEmpty()) {
-            store.appendChat("assistant", "草稿都不完整：需填日期、金额大于 0、选择账户。")
+            store.appendChat("assistant", "草稿都不完整：需填日期、金额大于 0；实收实付要选账户，赊账挂往来要填往来对象。")
             return
         }
         var inc = 0.0
         var exp = 0.0
+        var creditRecv = 0.0
+        var creditPay = 0.0
         val detailLines = mutableListOf<String>()
         for (d in valid) {
             val amt = d.amount.trim().toDouble()
@@ -255,26 +263,37 @@ fun VoiceScreen(
                 val ex = store.state.parties.firstOrNull { it.name == partyName }
                 partyId = ex?.id ?: store.addParty(Party(name = partyName, partyType = d.partyType))
             }
+            val credit = d.settle() == "CREDIT"
             store.addTxn(
                 Txn(
                     txnDate = d.date, direction = d.direction, amount = amt,
-                    moduleId = d.moduleId, categoryId = d.categoryId, accountId = d.accountId,
-                    partyId = partyId, counterparty = partyName, remark = d.remark, source = "语音"
+                    moduleId = d.moduleId, categoryId = d.categoryId,
+                    accountId = if (credit) "" else d.accountId,
+                    partyId = partyId, counterparty = partyName, remark = d.remark, source = "语音",
+                    settleType = d.settle()
                 )
             )
-            if (d.direction == "IN") inc += amt
-            if (d.direction == "OUT") exp += amt
+            if (credit) {
+                if (d.direction == "OUT") creditPay += amt else creditRecv += amt
+            } else {
+                if (d.direction == "IN") inc += amt
+                if (d.direction == "OUT") exp += amt
+            }
+            val accTxt = if (credit) "不涉及账户" else store.accountName(d.accountId)
             detailLines.add(
-                "${detailLines.size + 1}. ${d.date} ${dirLabel(d.direction)} ¥${money(amt)} · ${store.moduleName(d.moduleId)}" +
+                "${detailLines.size + 1}. ${d.date} ${draftDirLabel(d)} ¥${money(amt)} · ${store.moduleName(d.moduleId)}" +
                         (if (d.categoryId.isNotBlank()) "/${store.categoryName(d.categoryId)}" else "") +
-                        " · ${store.accountName(d.accountId)}" +
+                        " · $accTxt" +
                         (if (partyName.isNotEmpty()) " · 往来：$partyName" else "") +
                         (if (d.remark.isNotBlank()) " · 备注：${d.remark}" else "")
             )
         }
+        val summary = mutableListOf("现金收入 ¥${moneyC(inc)}", "现金支出 ¥${moneyC(exp)}")
+        if (creditRecv > 0) summary.add("挂应收 ¥${moneyC(creditRecv)}")
+        if (creditPay > 0) summary.add("挂应付 ¥${moneyC(creditPay)}")
         store.appendChat(
             "assistant",
-            "已入账 ${valid.size} 笔：收入 ¥${moneyC(inc)}，支出 ¥${moneyC(exp)}" + (if (bad > 0) "，$bad 笔未入账" else "") + "。",
+            "已入账 ${valid.size} 笔：" + summary.joinToString("，") + (if (bad > 0) "，$bad 笔未入账" else "") + "。",
             detailLines.joinToString("\n")
         )
         drafts.clear()
@@ -465,7 +484,7 @@ fun VoiceScreen(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            DirPill(d.direction)
+                            DirectionBadge(d.direction, d.settle())
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
@@ -473,7 +492,9 @@ fun VoiceScreen(
                                     fontSize = 14.sp, color = AppColors.Text, maxLines = 1
                                 )
                                 Text(
-                                    "${store.moduleName(d.moduleId)} · ${store.accountName(d.accountId)} · ${d.date}",
+                                    "${store.moduleName(d.moduleId)} · " +
+                                            (if (d.settle() == "CREDIT") "不涉及账户" else store.accountName(d.accountId)) +
+                                            " · ${d.date}",
                                     fontSize = 11.sp, color = AppColors.Muted, maxLines = 1
                                 )
                             }
@@ -494,10 +515,25 @@ fun VoiceScreen(
                                         drafts[idx] = d.copy(
                                             direction = it,
                                             categoryId = "",
-                                            moduleId = store.defaultModuleFor(it)
+                                            moduleId = store.defaultModuleFor(it),
+                                            settleType = "CASH",
+                                            accountId = if (it == "TRANSFER") d.accountId else d.accountId.ifEmpty { store.state.accounts.firstOrNull()?.id ?: "" }
                                         ); syncDrafts()
                                     }
                                 )
+                                if (d.direction != "TRANSFER") {
+                                    Spacer(Modifier.height(8.dp))
+                                    Segment(
+                                        listOf("CASH" to "实收实付（走账户）", "CREDIT" to "赊账挂往来（不动账户）"),
+                                        d.settle(),
+                                        {
+                                            drafts[idx] = d.copy(
+                                                settleType = it,
+                                                accountId = if (it == "CREDIT") "" else d.accountId.ifEmpty { store.state.accounts.firstOrNull()?.id ?: "" }
+                                            ); syncDrafts()
+                                        }
+                                    )
+                                }
                                 Spacer(Modifier.height(8.dp))
                                 AppField("日期", d.date, { drafts[idx] = d.copy(date = it); syncDrafts() })
                                 Spacer(Modifier.height(8.dp))
@@ -518,12 +554,16 @@ fun VoiceScreen(
                                     { drafts[idx] = d.copy(categoryId = it); syncDrafts() }
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Picker(
-                                    "账户",
-                                    store.state.accounts.firstOrNull { it.id == d.accountId }?.name ?: "请选择",
-                                    store.state.accounts.map { it.id to it.name },
-                                    { drafts[idx] = d.copy(accountId = it); syncDrafts() }
-                                )
+                                if (d.direction == "TRANSFER" || d.settle() != "CREDIT") {
+                                    Picker(
+                                        "账户",
+                                        store.state.accounts.firstOrNull { it.id == d.accountId }?.name ?: "请选择",
+                                        store.state.accounts.map { it.id to it.name },
+                                        { drafts[idx] = d.copy(accountId = it); syncDrafts() }
+                                    )
+                                } else {
+                                    Text("赊账挂往来：不动账户资金，只增加往来应收/应付。", fontSize = 11.sp, color = AppColors.Muted)
+                                }
                                 Spacer(Modifier.height(8.dp))
                                 AppField("往来对象", d.partyName, { drafts[idx] = d.copy(partyName = it); syncDrafts() }, placeholder = "可选，填客户或店铺名称")
                                 Spacer(Modifier.height(8.dp))

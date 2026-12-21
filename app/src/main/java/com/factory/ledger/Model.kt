@@ -33,6 +33,8 @@ data class Txn(
     val voucherNo: String = "",
     val remark: String = "",
     val source: String = "手动",
+    /** 结算方式：CASH=实收实付（动账户、计收支）；CREDIT=赊账挂往来（不动账户、只影响往来余额） */
+    val settleType: String? = "CASH",
     val transferId: String? = null,
     val reconcileStatus: String = "未对账",
     val reconcileNote: String = "",
@@ -87,7 +89,8 @@ data class DraftItem(
     val accountId: String = "",
     val partyName: String = "",
     val partyType: String = "客户",
-    val remark: String = ""
+    val remark: String = "",
+    val settleType: String? = "CASH"
 )
 
 data class AppState(
@@ -115,9 +118,15 @@ data class PartyBalance(
     val payable: Double,      // 应付：我方欠对方（店铺）
     val net: Double,          // 正数=应收，负数=应付
     val initial: Double,      // 期初（客户取期初应收，店铺取期初应付）
-    val inSum: Double,        // 收到对方的钱合计
-    val outSum: Double        // 付给对方的钱合计
+    val inSum: Double,        // 实收（现金）合计
+    val outSum: Double,       // 实付（现金）合计
+    val creditIn: Double = 0.0,  // 挂账增加应收（客户欠我）
+    val creditOut: Double = 0.0  // 挂账增加应付（我欠店铺）
 )
+
+/** 统一读取结算方式，兼容旧数据 */
+fun Txn.settle(): String = settleType ?: "CASH"
+fun DraftItem.settle(): String = settleType ?: "CASH"
 
 object Defs {
     val ACCOUNT_TYPES = listOf("银行卡", "微信", "支付宝", "现金")
