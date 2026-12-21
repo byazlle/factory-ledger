@@ -57,7 +57,8 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          Get-ChildItem -Recurse desktopApp/build/compose/logs -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "==== $($_.FullName)"; Get-Content $_.FullName -Raw }
+          Get-ChildItem -Recurse desktopApp/build/compose/logs -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "==== $($_.FullName)"; Get-Content $_.FullName -Raw }
+          Get-ChildItem -Recurse desktopApp/build/compose/tmp -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.txt' } | ForEach-Object { Write-Host "==== $($_.FullName)"; Get-Content $_.FullName -Raw }
 
       - name: Package portable zip
         shell: bash
