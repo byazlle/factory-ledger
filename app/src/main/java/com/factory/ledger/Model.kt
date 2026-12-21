@@ -1,69 +1,117 @@
 package com.factory.ledger
 
-// 数据模型：移植自原 Html 交付版的 types 定义
 data class Account(
-    val id: String,
-    val name: String,
-    val type: String,
+    val id: String = "",
+    val name: String = "",
+    val accountType: String = "银行卡",
     val initialBalance: Double = 0.0,
+    val remark: String = "",
+    val createdAt: String = ""
 )
 
 data class Party(
-    val id: String,
-    val name: String,
-    val type: String, // 客户 / 店铺
-)
-
-// 方向：IN 收入 / OUT 支出 / TRANSFER 转账
-data class Draft(
-    var direction: String = "OUT",
-    var amount: Double = 0.0,
-    var moduleId: String = "m-payment",
-    var categoryId: String = "",
-    var accountId: String = "",
-    var partyName: String = "",
-    var remark: String = "",
-    var date: String = "",
-    var rawText: String = "",
+    val id: String = "",
+    val name: String = "",
+    val partyType: String = "客户",
+    val initialReceivable: Double = 0.0,
+    val initialPayable: Double = 0.0,
+    val remark: String = "",
+    val status: String = "启用",
+    val createdAt: String = ""
 )
 
 data class Txn(
-    val id: String,
-    val date: String,
-    val direction: String,
-    val amount: Double,
-    val moduleId: String,
-    val categoryId: String,
-    val accountId: String,
-    val partyName: String,
-    val remark: String,
-    val voucherNo: String,
-    val createdAt: String,
+    val id: String = "",
+    val txnDate: String = "",
+    val direction: String = "OUT",
+    val amount: Double = 0.0,
+    val moduleId: String = "m-payment",
+    val categoryId: String = "",
+    val accountId: String = "",
+    val partyId: String? = null,
+    val counterparty: String = "",
+    val voucherNo: String = "",
+    val remark: String = "",
+    val source: String = "手动",
+    val transferId: String? = null,
+    val reconcileStatus: String = "未对账",
+    val reconcileNote: String = "",
+    val archived: Boolean = false,
+    val isDeleted: Boolean = false,
+    val createdAt: String = "",
+    val updatedAt: String = ""
 )
 
-object Constants {
-    val ACCOUNTS = listOf("银行卡", "微信", "支付宝", "现金")
+data class Attachment(
+    val id: String = "",
+    val transactionId: String = "",
+    val fileName: String = "",
+    val fileType: String = "",
+    val fileSize: Long = 0L,
+    val localPath: String = "",
+    val uploadedAt: String = ""
+)
 
+data class LogEntry(
+    val id: String = "",
+    val txnId: String = "",
+    val action: String = "",
+    val before: String? = null,
+    val after: String? = null,
+    val operator: String = "本人",
+    val operatedAt: String = ""
+)
+
+data class ChatMsg(val id: String = "", val role: String = "user", val text: String = "", val at: Long = 0L)
+
+data class AppSettings(val passwordHash: String? = null)
+
+data class DraftItem(
+    val id: String = "",
+    val date: String = "",
+    val direction: String = "OUT",
+    val amount: String = "",
+    val moduleId: String = "m-payment",
+    val categoryId: String = "",
+    val accountId: String = "",
+    val partyName: String = "",
+    val partyType: String = "客户",
+    val remark: String = ""
+)
+
+data class AppState(
+    val accounts: List<Account> = emptyList(),
+    val parties: List<Party> = emptyList(),
+    val txns: List<Txn> = emptyList(),
+    val attachments: List<Attachment> = emptyList(),
+    val logs: List<LogEntry> = emptyList(),
+    val settings: AppSettings = AppSettings(),
+    val chat: List<ChatMsg> = emptyList()
+)
+
+data class ModuleDef(val id: String, val name: String, val direction: String, val desc: String)
+data class CategoryDef(val id: String, val name: String, val moduleId: String, val direction: String)
+
+object Defs {
+    val ACCOUNT_TYPES = listOf("银行卡", "微信", "支付宝", "现金")
     val MODULES = listOf(
-        Module("m-payment", "日常厂区支付", "OUT"),
-        Module("m-receive", "客户转入货款", "IN"),
-        Module("m-purchase", "店铺进货款", "OUT"),
-        Module("m-transfer", "银行卡转账提现", "TRANSFER"),
+        ModuleDef("m-payment", "日常厂区支付", "OUT", "厂区日常开销、零星采购、杂项支付"),
+        ModuleDef("m-receive", "客户转入货款", "IN", "客户支付的货款、回款"),
+        ModuleDef("m-purchase", "店铺进货款", "OUT", "店铺采购货品的进货款"),
+        ModuleDef("m-transfer", "银行卡转账提现", "TRANSFER", "账户间划转、提现")
     )
-
     val CATEGORIES = listOf(
-        Category("c-water", "水费", "m-payment", listOf("水费", "自来水", "水钱")),
-        Category("c-electric", "电费", "m-payment", listOf("电费", "充电", "用电")),
-        Category("c-util", "水电杂费", "m-payment", listOf("水电", "燃气", "物业", "房租")),
-        Category("c-misc", "零星采购", "m-payment", listOf("材料", "工具", "办公", "维修")),
-        Category("c-wage", "人工费用", "m-payment", listOf("工资", "人工", "劳务", "工钱")),
-        Category("c-goods", "货品采购", "m-purchase", listOf("货品", "货物", "商品", "进货")),
-        Category("c-pack", "包装耗材", "m-purchase", listOf("包装", "袋子", "纸箱", "耗材")),
+        CategoryDef("c-water", "水费", "m-payment", "OUT"),
+        CategoryDef("c-electric", "电费", "m-payment", "OUT"),
+        CategoryDef("c-util", "水电杂费", "m-payment", "OUT"),
+        CategoryDef("c-misc", "零星采购", "m-payment", "OUT"),
+        CategoryDef("c-wage", "人工费用", "m-payment", "OUT"),
+        CategoryDef("c-goods", "货品采购", "m-purchase", "OUT"),
+        CategoryDef("c-pack", "包装耗材", "m-purchase", "OUT")
     )
-
-    fun moduleName(id: String): String = MODULES.find { it.id == id }?.name ?: id
-    fun categoryName(id: String): String = CATEGORIES.find { it.id == id }?.name ?: ""
+    fun moduleName(id: String) = MODULES.firstOrNull { it.id == id }?.name ?: id
+    fun categoryName(id: String) = CATEGORIES.firstOrNull { it.id == id }?.name ?: ""
+    fun defaultAccounts(): List<Account> = ACCOUNT_TYPES.mapIndexed { i, t ->
+        Account(id = "acc-${i + 1}", name = t, accountType = t, initialBalance = 0.0)
+    }
 }
-
-data class Module(val id: String, val name: String, val direction: String)
-data class Category(val id: String, val name: String, val moduleId: String, val keywords: List<String>)

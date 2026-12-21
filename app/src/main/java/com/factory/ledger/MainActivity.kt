@@ -2,263 +2,251 @@ package com.factory.ledger
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.Gravity
-import android.view.View
-import android.widget.*
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
-    private lateinit var speech: SpeechEngine
-    private val recorder = Recorder()
-    private lateinit var db: LedgerDb
-    private val handler = Handler(Looper.getMainLooper())
-
-    private lateinit var statusText: TextView
-    private lateinit var transcriptText: TextView
-    private lateinit var draftContainer: LinearLayout
-    private lateinit var draftList: MutableList<Draft>
-    private lateinit var recordBtn: Button
-    private lateinit var textInput: EditText
-    private lateinit var ledgerView: LinearLayout
-    private var recording = false
-    private var modelReady = false
+    private lateinit var store: LedgerStore
+    private lateinit var speech: SpeechController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = LedgerDb(this)
-        draftList = mutableListOf()
-        buildUI()
-        requestAudioPermission()
-        speech = SpeechEngine(this)
-        speech.init(
-            onProgress = { msg -> runOnUiThread { statusText.text = msg } },
-            onDone = { ok, msg ->
-                runOnUiThread {
-                    modelReady = ok
-                    statusText.text = if (ok) "离线识别就绪 · 可点击说话" else "模型加载失败：$msg"
-                    recordBtn.isEnabled = ok
+        store = LedgerStore(applicationContext)
+        speech = SpeechController(applicationContext)
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1001)
+        }
+
+        setContent {
+            LedgerTheme {
+                AppRoot(store, speech)
+            }
+        }
+    }
+}
+
+@Composable
+fun AppRoot(store: LedgerStore, speech: SpeechController) {
+    val ctx = LocalContext.current
+    var unlocked by remember { mutableStateOf(store.state.settings.passwordHash == null) }
+    var page by remember { mutableStateOf("voice") }
+    var ledgerTab by remember { mutableStateOf(0) }
+    var showLogs by remember { mutableStateOf(false) }
+
+    var modelReady by remember { mutableStateOf(speech.modelManager.modelReady()) }
+
+    var downloading by remember { mutableStateOf(false) }
+    var dlPercent by remember { mutableStateOf(0) }
+    var dlMsg by remember { mutableStateOf("") }
+    var showDlDialog by remember { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    fun startDownload() {
+        if (downloading) {
+            showDlDialog = true
+            return
+        }
+        val manifest = speech.modelManager.readManifest()
+        if (manifest == null) {
+            toast(ctx, "缺少模型清单，无法下载")
+            return
+        }
+        downloading = true
+        dlPercent = 0
+        dlMsg = "正在测速选择下载通道…"
+        showDlDialog = true
+        Thread {
+            val ok = speech.modelManager.downloadAndInstall(manifest) { p, msg ->
+                mainHandler.post {
+                    dlPercent = p
+                    dlMsg = msg
                 }
+            }
+            mainHandler.post {
+                downloading = false
+                modelReady = speech.modelManager.modelReady()
+                showDlDialog = false
+                toast(ctx, if (ok) "离线语音包已就绪，可断网使用语音记账" else "下载失败，请检查网络后重试")
+            }
+        }.start()
+    }
+
+    if (store.state.settings.passwordHash != null && !unlocked) {
+        LockScreen(store) { unlocked = true }
+        return
+    }
+
+    val currentHash = store.state.settings.passwordHash
+    LaunchedEffect(currentHash) {
+        if (currentHash == null) unlocked = true
+    }
+
+    fun navigate(to: String) {
+        when (to) {
+            "/ledger" -> { ledgerTab = 0; page = "ledger" }
+            "/reports" -> { ledgerTab = 1; page = "ledger" }
+            "/parties" -> page = "parties"
+            "/accounts" -> page = "accounts"
+            "/settings" -> page = "settings"
+            else -> page = "voice"
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(AppColors.Bg)) {
+        if (showLogs) {
+            LogsScreen(store) { showLogs = false }
+            return@Box
+        }
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
+                when (page) {
+                    "voice" -> VoiceScreen(
+                        store = store,
+                        speech = speech,
+                        onNavigate = { navigate(it) },
+                        onNeedModel = { startDownload() },
+                        modelReady = modelReady
+                    )
+                    "ledger" -> LedgerScreen(store, ledgerTab)
+                    "parties" -> PartiesScreen(store)
+                    "accounts" -> AccountsScreen(store)
+                    "settings" -> SettingsScreen(
+                        store = store,
+                        speech = speech,
+                        onOpenLogs = { showLogs = true },
+                        onDownloadModel = { startDownload() },
+                        modelReady = modelReady
+                    )
+                }
+            }
+            BottomNav(page) { p ->
+                if (p == "ledger") ledgerTab = 0
+                page = p
+            }
+        }
+    }
+
+    if (showDlDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!downloading) showDlDialog = false },
+            containerColor = AppColors.Card,
+            title = { Text(if (downloading) "正在下载离线语音包" else "下载离线语音包", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column {
+                    Text("sherpa-onnx + SenseVoice 中文离线模型（约 229MB）", fontSize = 13.sp, color = AppColors.Text)
+                    Spacer(Modifier.height(8.dp))
+                    Text(dlMsg, fontSize = 12.sp, color = AppColors.Muted)
+                    if (downloading) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("$dlPercent%", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = AppColors.Primary)
+                    }
+                }
+            },
+            confirmButton = {
+                if (downloading) TextButton(onClick = {}) { Text("后台下载中…") }
+                else TextButton(onClick = { showDlDialog = false }) { Text("关闭") }
             }
         )
-        refreshLedger()
     }
+}
 
-    private fun requestAudioPermission() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this, arrayOf(Manifest.permission.RECORD_AUDIO), 1001
-            )
+@Composable
+private fun LockScreen(store: LedgerStore, onSuccess: () -> Unit) {
+    var pwd by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxSize().background(AppColors.Bg).padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("厂区收支台账", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
+        Spacer(Modifier.height(6.dp))
+        Text("本地单机 · 入门口令保护", fontSize = 13.sp, color = AppColors.Muted)
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(
+            value = pwd, onValueChange = { pwd = it },
+            label = { Text("访问口令") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        )
+        if (error.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(error, color = AppColors.Destructive, fontSize = 12.sp)
         }
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = {
+                if (pwd.isBlank()) { error = "请输入访问口令"; return@Button }
+                if (LedgerStore.sha256(pwd) == store.state.settings.passwordHash) onSuccess() else error = "口令不正确，请重试"
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)
+        ) { Text("进入系统", fontSize = 15.sp) }
     }
+}
 
-    private fun buildUI() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F5F6F8"))
-        }
-        val pad = 40
-
-        // 标题
-        root.addView(TextView(this).apply {
-            text = "厂区收支台账"
-            textSize = 22f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#1B5E20"))
-            gravity = Gravity.CENTER
-            setPadding(0, 50, 0, 8)
-        })
-        statusText = TextView(this).apply {
-            text = "正在初始化…"
-            textSize = 13f
-            setTextColor(Color.parseColor("#888888"))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 20)
-        }
-        root.addView(statusText)
-
-        // 录音识别区
-        recordBtn = Button(this).apply {
-            text = "点击说话"
-            textSize = 18f
-            isEnabled = false
-            setBackgroundColor(Color.parseColor("#2E7D32"))
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 140
-            ).apply { setMargins(pad, 10, pad, 10) }
-            setOnClickListener { toggleRecord() }
-        }
-        root.addView(recordBtn)
-
-        transcriptText = TextView(this).apply {
-            text = "识别结果会显示在这里"
-            textSize = 14f
-            setTextColor(Color.parseColor("#444444"))
-            setPadding(pad, 12, pad, 12)
-            minHeight = 60
-        }
-        root.addView(transcriptText)
-
-        // 手动输入
-        textInput = EditText(this).apply {
-            hint = "也可直接输入，如：收客户货款2000，电费480"
-            textSize = 14f
-            setBackgroundColor(Color.WHITE)
-            setPadding(24, 24, 24, 24)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(pad, 4, pad, 4) }
-        }
-        root.addView(textInput)
-        root.addView(Button(this).apply {
-            text = "解析文字"
-            setBackgroundColor(Color.parseColor("#66BB6A"))
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(pad, 8, pad, 8) }
-            setOnClickListener { parseText(textInput.text.toString()) }
-        })
-
-        // 草稿标题
-        root.addView(TextView(this).apply {
-            text = "待入账草稿"
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(pad, 20, pad, 8)
-        })
-        draftContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        ledgerView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scrollContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(draftContainer)
-            addView(TextView(this@MainActivity).apply {
-                text = "—— 已入账流水 ——"
-                textSize = 14f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(pad, 30, pad, 8)
-            })
-            addView(ledgerView)
-        }
-        root.addView(ScrollView(this).apply {
-            addView(scrollContent)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-            )
-        })
-
-        root.addView(Button(this).apply {
-            text = "全部确认入账"
-            textSize = 16f
-            setBackgroundColor(Color.parseColor("#1B5E20"))
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 120
-            ).apply { setMargins(pad, 10, pad, 30) }
-            setOnClickListener { commitAll() }
-        })
-
-        setContentView(root)
-    }
-
-    private fun toggleRecord() {
-        if (!modelReady) return
-        if (!recording) {
-            recorder.start()
-            recording = true
-            recordBtn.text = "停止并识别"
-            recordBtn.setBackgroundColor(Color.parseColor("#C62828"))
-            statusText.text = "正在录音…"
-        } else {
-            val samples = recorder.stop()
-            recording = false
-            recordBtn.text = "点击说话"
-            recordBtn.setBackgroundColor(Color.parseColor("#2E7D32"))
-            statusText.text = "正在离线识别…"
-            Thread {
-                val text = speech.recognize(samples)
-                runOnUiThread {
-                    transcriptText.text = "识别结果：$text"
-                    statusText.text = "识别完成"
-                    parseText(text)
+@Composable
+private fun BottomNav(current: String, onSelect: (String) -> Unit) {
+    val items = listOf(
+        Triple("ledger", "台账", "▤"),
+        Triple("parties", "往来", "◉"),
+        Triple("voice", "语音记账", "●"),
+        Triple("accounts", "账户", "▦"),
+        Triple("settings", "设置", "⚙")
+    )
+    Row(
+        Modifier.fillMaxWidth().background(AppColors.Card)
+            .border(0.5.dp, AppColors.Border).padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for ((id, label, icon) in items) {
+            val active = current == id
+            if (id == "voice") {
+                Column(
+                    Modifier.weight(1.25f).clickable { onSelect(id) },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(AppColors.Primary).padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("$icon $label", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
-            }.start()
-        }
-    }
-
-    private fun parseText(text: String) {
-        if (text.isBlank()) return
-        val drafts = VoiceParser.parse(text)
-        draftList.addAll(drafts)
-        renderDrafts()
-        statusText.text = "解析出 ${drafts.size} 笔草稿"
-    }
-
-    private fun renderDrafts() {
-        draftContainer.removeAllViews()
-        draftList.forEachIndexed { index, d ->
-            val row = TextView(this).apply {
-                val dir = when (d.direction) {
-                    "IN" -> "收入"; "OUT" -> "支出"; else -> "转账"
-                }
-                text = "$dir  ¥${String.format("%.2f", d.amount)}  " +
-                        "${Constants.moduleName(d.moduleId)}  " +
-                        "${Constants.categoryName(d.categoryId)}  " +
-                        "${d.accountId}  ${d.partyName}"
-                textSize = 13f
-                setTextColor(Color.parseColor("#222222"))
-                setBackgroundColor(Color.WHITE)
-                setPadding(24, 20, 24, 20)
-                setOnClickListener {
-                    draftList.removeAt(index)
-                    renderDrafts()
+            } else {
+                Column(
+                    Modifier.weight(1f).clickable { onSelect(id) },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(icon, fontSize = 16.sp, color = if (active) AppColors.Primary else AppColors.Muted)
+                    Text(label, fontSize = 10.sp, color = if (active) AppColors.Primary else AppColors.Muted)
                 }
             }
-            draftContainer.addView(row)
-            draftContainer.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 2) })
-        }
-    }
-
-    private fun commitAll() {
-        val count = draftList.size
-        for (d in draftList) db.addTxn(d)
-        draftList.clear()
-        renderDrafts()
-        textInput.setText("")
-        transcriptText.text = "识别结果会显示在这里"
-        statusText.text = "已入账 $count 笔"
-        refreshLedger()
-    }
-
-    private fun refreshLedger() {
-        val (income, expense, count) = db.summary()
-        ledgerView.removeAllViews()
-        ledgerView.addView(TextView(this).apply {
-            text = "收入 ¥${String.format("%.2f", income)}   支出 ¥${String.format("%.2f", expense)}   共 $count 笔"
-            textSize = 14f
-            setTextColor(Color.parseColor("#1B5E20"))
-            setPadding(40, 8, 40, 16)
-        })
-        for (t in db.allTxns().take(30)) {
-            val dir = when (t.direction) { "IN" -> "+"; "OUT" -> "-"; else -> "⇄" }
-            ledgerView.addView(TextView(this).apply {
-                text = "${t.date}  $dir${String.format("%.2f", t.amount)}  ${t.moduleId}  ${t.partyName}"
-                textSize = 12f
-                setTextColor(Color.parseColor("#555555"))
-                setPadding(40, 8, 40, 8)
-            })
         }
     }
 }

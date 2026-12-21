@@ -24,16 +24,10 @@ jobs:
       - name: Verify preinstalled Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
           ls "$ANDROID_HOME/platforms" || true
           ls "$ANDROID_HOME/build-tools" || true
-          # ubuntu-latest 已预装 platforms;android-34 与 build-tools，缺则补装
-          if [ ! -d "$ANDROID_HOME/platforms/android-34" ]; then
-            yes | sdkmanager "platforms;android-34"
-          fi
-          if [ ! -d "$ANDROID_HOME/build-tools/34.0.0" ]; then
-            yes | sdkmanager "build-tools;34.0.0"
-          fi
+          if [ ! -d "$ANDROID_HOME/platforms/android-34" ]; then yes | sdkmanager "platforms;android-34"; fi
+          if [ ! -d "$ANDROID_HOME/build-tools/34.0.0" ]; then yes | sdkmanager "build-tools;34.0.0"; fi
 
       - name: Download sherpa-onnx AAR
         run: |
@@ -42,30 +36,41 @@ jobs:
             https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
           ls -lh app/libs/
 
-      - name: Download & extract SenseVoice model
+      - name: Pack SenseVoice model as Release asset (not bundled in APK)
         run: |
           mkdir -p /tmp/sv
           curl -L --retry 3 -o /tmp/sv/model.tar.bz2 \
             https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
           tar -xjf /tmp/sv/model.tar.bz2 -C /tmp/sv
           SRC=$(find /tmp/sv -maxdepth 1 -type d -name "sherpa-onnx-sense-voice-*")
-          echo "model dir: $SRC"
-          mkdir -p app/src/main/assets/sensevoice
-          cp "$SRC/model.int8.onnx" app/src/main/assets/sensevoice/
-          cp "$SRC/tokens.txt" app/src/main/assets/sensevoice/
-          ls -lh app/src/main/assets/sensevoice/
+          cd "$SRC"
+          zip -0 -j /tmp/sensevoice-int8.zip model.int8.onnx tokens.txt
+          cd -
+          ls -lh /tmp/sensevoice-int8.zip
+          SIZE=$(stat -c%s /tmp/sensevoice-int8.zip)
+          SHA=$(sha256sum /tmp/sensevoice-int8.zip | awk '{print $1}')
+          mkdir -p app/src/main/assets
+          cat > app/src/main/assets/model_manifest.json <<EOF
+          {"url":"https://github.com/byazlle/factory-ledger-android/releases/download/model-v1/sensevoice-int8.zip","size":$SIZE,"sha256":"$SHA"}
+          EOF
+          cat app/src/main/assets/model_manifest.json
+
+      - name: Publish model package to Release (model-v1)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view model-v1 >/dev/null 2>&1 || \
+            gh release create model-v1 --title "离线语音包 (SenseVoice int8)" --notes "sherpa-onnx SenseVoice 中文离线语音包：下载后由 App 自动解压安装。包含 model.int8.onnx 与 tokens.txt。"
+          gh release upload model-v1 /tmp/sensevoice-int8.zip --clobber
 
       - name: Grant Gradle permission
         run: chmod +x gradlew
 
       - name: Write local.properties
-        run: |
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
-          cat local.properties
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
 
       - name: Build APK
-        run: |
-          ./gradlew assembleRelease --no-daemon --stacktrace
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Sign APK with temporary keystore
         run: |
@@ -76,9 +81,7 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=FactoryLedger, OU=Factory, O=Factory, L=CN, S=CN, C=CN"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | grep '34.0.0' | head -1)
-          if [ -z "$APKSIGNER" ]; then
-            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | head -1)
-          fi
+          if [ -z "$APKSIGNER" ]; then APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | head -1); fi
           echo "apksigner: $APKSIGNER"
           "$APKSIGNER" sign --ks /tmp/ledger.jks \
             --ks-pass pass:ledger123 --key-pass pass:ledger123 \
@@ -86,7 +89,7 @@ jobs:
           "$APKSIGNER" verify app/build/outputs/apk/release/factory-ledger.apk
           ls -lh app/build/outputs/apk/release/factory-ledger.apk
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: factory-ledger-apk
@@ -98,9 +101,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete v1.0.0 --yes 2>/dev/null || true
-          gh release create v1.0.0 \
-            app/build/outputs/apk/release/factory-ledger.apk \
-            --title "厂区收支台账 v1.0.0" \
-            --notes "手机端离线语音记账版，APK 已签名，可直接安装" 2>&1 | tail -5
-          echo "Release URL: https://github.com/byazlle/factory-ledger-android/releases/download/v1.0.0/factory-ledger.apk"
+          gh release delete v2.0.0 --yes 2>/dev/null || true
+          gh release create v2.0.0 app/build/outputs/apk/release/factory-ledger.apk \
+            --title "厂区收支台账 v2.0.0 原生版" \
+            --notes "全原生 Compose 界面：语音记账/台账/报表/往来/账户/设置/日志/备份，语音包改为按需下载（GitHub Release + 镜像测速校验），系统语音与离线语音双兼容"
+          echo "APK: https://github.com/byazlle/factory-ledger-android/releases/download/v2.0.0/factory-ledger.apk"
+          echo "Model: https://github.com/byazlle/factory-ledger-android/releases/download/model-v1/sensevoice-int8.zip"
