@@ -1,0 +1,89 @@
+name: Build Android APK
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          if [ ! -d "$ANDROID_HOME/platforms/android-34" ]; then yes | sdkmanager "platforms;android-34"; fi
+          if [ ! -d "$ANDROID_HOME/build-tools/34.0.0" ]; then yes | sdkmanager "build-tools;34.0.0"; fi
+
+      - name: Download sherpa-onnx Android libs (static link onnxruntime)
+        run: |
+          mkdir -p shared/libs androidApp/libs
+          curl -L --retry 3 -o shared/libs/sherpa-onnx-2.0.4.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+          cp shared/libs/sherpa-onnx-2.0.4.aar androidApp/libs/
+          ls -lh shared/libs androidApp/libs
+
+      - name: Prepare model manifests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/prepare_models.sh \
+            androidApp/src/main/assets/model_manifest.json \
+            desktopApp/src/main/resources/model_manifest.json
+          cat androidApp/src/main/assets/model_manifest.json
+
+      - name: Grant Gradle permission
+        run: chmod +x gradlew
+
+      - name: Write local.properties
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Build Android APK
+        run: ./gradlew :androidApp:assembleRelease --no-daemon --stacktrace
+
+      - name: Sign APK with temporary keystore
+        run: |
+          UNSIGNED=$(find androidApp/build/outputs/apk/release -name "*-unsigned.apk" | head -1)
+          echo "unsigned: $UNSIGNED"
+          keytool -genkeypair -v -keystore /tmp/ledger.jks \
+            -storepass ledger123 -keypass ledger123 -alias ledger \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=FactoryLedger, OU=Factory, O=Factory, L=CN, S=CN, C=CN"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | grep '34.0.0' | head -1)
+          if [ -z "$APKSIGNER" ]; then APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | head -1); fi
+          "$APKSIGNER" sign --ks /tmp/ledger.jks \
+            --ks-pass pass:ledger123 --key-pass pass:ledger123 \
+            --out androidApp/build/outputs/apk/release/factory-ledger.apk "$UNSIGNED"
+          "$APKSIGNER" verify androidApp/build/outputs/apk/release/factory-ledger.apk
+          ls -lh androidApp/build/outputs/apk/release/factory-ledger.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-ledger-android-apk
+          path: androidApp/build/outputs/apk/release/factory-ledger.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Release v3.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete v3.0.0 --yes 2>/dev/null || true
+          gh release create v3.0.0 androidApp/build/outputs/apk/release/factory-ledger.apk \
+            --repo byazlle/factory-ledger \
+            --title "厂区收支台账 v3.0.0（Android / Windows / iOS）" \
+            --notes "跨平台重构：Kotlin Multiplatform + Compose Multiplatform 单代码库，三端共享业务规则、界面与数据格式；新增局域网对账同步与合并审核（自动去重、冲突/疑似重复逐条确认、快照撤销）；界面按设计规范重做。"
+          echo "APK: https://github.com/byazlle/factory-ledger/releases/download/v3.0.0/factory-ledger.apk"
