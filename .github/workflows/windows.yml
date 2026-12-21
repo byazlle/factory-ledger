@@ -1,0 +1,90 @@
+name: Build Windows Desktop
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download sherpa-onnx JVM libs (Windows x64)
+        shell: bash
+        run: |
+          mkdir -p shared/libs desktopApp/libs
+          base="https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4"
+          curl -L --retry 3 -o shared/libs/sherpa-onnx-jvm-2.0.4.jar "$base/sherpa-onnx-jvm-2.0.4.jar"
+          curl -L --retry 3 -o shared/libs/sherpa-onnx-native-lib-win-x64-2.0.4.jar "$base/sherpa-onnx-native-lib-win-x64-2.0.4.jar"
+          cp shared/libs/*.jar desktopApp/libs/
+          ls -lh shared/libs desktopApp/libs
+
+      - name: Prepare model manifests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/prepare_models.sh \
+            androidApp/src/main/assets/model_manifest.json \
+            desktopApp/src/main/resources/model_manifest.json
+          cat desktopApp/src/main/resources/model_manifest.json
+
+      - name: Run shared logic tests
+        shell: bash
+        run: ./gradlew :shared:desktopTest --no-daemon --stacktrace
+
+      - name: Build Windows app image
+        shell: bash
+        run: ./gradlew :desktopApp:createDistributable --no-daemon --stacktrace
+
+      - name: Package portable zip
+        shell: bash
+        run: |
+          ls -R desktopApp/build/compose/binaries/main/app | head -30
+          cd desktopApp/build/compose/binaries/main/app
+          zip -qr ../../../../../factory-ledger-windows-x64.zip FactoryLedger
+          ls -lh ../../../../../factory-ledger-windows-x64.zip
+
+      - name: Try building MSI (optional)
+        shell: bash
+        continue-on-error: true
+        run: ./gradlew :desktopApp:packageMsi --no-daemon --stacktrace
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-ledger-windows
+          path: |
+            factory-ledger-windows-x64.zip
+            desktopApp/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Attach Windows assets to Release v3.0.0
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for i in 1 2 3; do
+            gh release view v3.0.0 --repo byazlle/factory-ledger >/dev/null 2>&1 && break
+            sleep 10
+          done
+          gh release view v3.0.0 --repo byazlle/factory-ledger >/dev/null 2>&1 || \
+            gh release create v3.0.0 --repo byazlle/factory-ledger --title "厂区收支台账 v3.0.0（Android / Windows / iOS）" --notes "跨平台重构版本"
+          gh release upload v3.0.0 factory-ledger-windows-x64.zip --repo byazlle/factory-ledger --clobber
+          for f in desktopApp/build/compose/binaries/main/msi/*.msi; do
+            [ -f "$f" ] && gh release upload v3.0.0 "$f" --repo byazlle/factory-ledger --clobber
+          done
+          echo "Windows artifacts uploaded"

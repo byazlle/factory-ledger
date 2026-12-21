@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.factory.ledger"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.factory.ledger"

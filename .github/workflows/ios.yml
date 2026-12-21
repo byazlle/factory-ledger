@@ -1,0 +1,78 @@
+name: Build iOS (unsigned IPA)
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build Kotlin/Native framework (iosArm64)
+        run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --no-daemon --stacktrace
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: iosApp
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        working-directory: iosApp
+        run: |
+          xcodebuild \
+            -project FactoryLedger.xcodeproj \
+            -scheme FactoryLedger \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: iosApp
+        run: |
+          APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP"
+          ls -la "$APP" | head
+          rm -rf build/Payload build/factory-ledger-ios-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          (cd build && zip -qry factory-ledger-ios-unsigned.ipa Payload)
+          ls -lh build/factory-ledger-ios-unsigned.ipa
+          cp build/factory-ledger-ios-unsigned.ipa ../factory-ledger-ios-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-ledger-ios-ipa
+          path: factory-ledger-ios-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach IPA to Release v3.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for i in 1 2 3 4 5; do
+            gh release view v3.0.0 --repo byazlle/factory-ledger >/dev/null 2>&1 && break
+            sleep 10
+          done
+          gh release view v3.0.0 --repo byazlle/factory-ledger >/dev/null 2>&1 || \
+            gh release create v3.0.0 --repo byazlle/factory-ledger --title "厂区收支台账 v3.0.0（Android / Windows / iOS）" --notes "跨平台重构版本"
+          gh release upload v3.0.0 factory-ledger-ios-unsigned.ipa --repo byazlle/factory-ledger --clobber
+          echo "iOS IPA uploaded"

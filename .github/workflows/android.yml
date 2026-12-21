@@ -24,8 +24,8 @@ jobs:
       - name: Verify preinstalled Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
-          if [ ! -d "$ANDROID_HOME/platforms/android-34" ]; then yes | sdkmanager "platforms;android-34"; fi
-          if [ ! -d "$ANDROID_HOME/build-tools/34.0.0" ]; then yes | sdkmanager "build-tools;34.0.0"; fi
+          if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then yes | sdkmanager "platforms;android-35"; fi
+          if [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then yes | sdkmanager "build-tools;35.0.0"; fi
 
       - name: Download sherpa-onnx Android libs (static link onnxruntime)
         run: |
@@ -61,7 +61,7 @@ jobs:
             -storepass ledger123 -keypass ledger123 -alias ledger \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=FactoryLedger, OU=Factory, O=Factory, L=CN, S=CN, C=CN"
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | grep '34.0.0' | head -1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | grep '35.0.0' | head -1)
           if [ -z "$APKSIGNER" ]; then APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | head -1); fi
           "$APKSIGNER" sign --ks /tmp/ledger.jks \
             --ks-pass pass:ledger123 --key-pass pass:ledger123 \
