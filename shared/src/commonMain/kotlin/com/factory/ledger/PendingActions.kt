@@ -186,7 +186,7 @@ fun PendingActionCard(
             Button(
                 onClick = onConfirm, shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             ) { Text("确认执行", fontSize = 13.sp) }
             OutlinedButton(
                 onClick = onCancel, shape = RoundedCornerShape(10.dp),

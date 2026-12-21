@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val NAV_ITEMS: List<Triple<String, String, ImageVector>> = listOf(
-    Triple("ledger", "台账", Icons.Default.List),
+    Triple("ledger", "台账", Icons.AutoMirrored.Filled.List),
     Triple("voice", "语音记账", Icons.Default.AddCircle),
     Triple("accounts", "账户", Icons.Default.AccountBox),
     Triple("settings", "设置", Icons.Default.Settings)
@@ -203,7 +203,7 @@ private fun LockScreen(store: LedgerStore, onSuccess: () -> Unit) {
                 Text("记", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             }
             Spacer(Modifier.height(16.dp))
-            Text("厂区收支台账", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
+            Text("厂区收支台账", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
             Spacer(Modifier.height(4.dp))
             Text("已开启访问口令保护", fontSize = 13.sp, color = AppColors.Muted)
             Spacer(Modifier.height(24.dp))
@@ -228,7 +228,7 @@ private fun LockScreen(store: LedgerStore, onSuccess: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)
-            ) { Text("进入系统", fontSize = 15.sp) }
+            ) { Text("进入系统", fontSize = 16.sp) }
         }
     }
 }
@@ -237,7 +237,7 @@ private fun LockScreen(store: LedgerStore, onSuccess: () -> Unit) {
 private fun BottomNav(current: String, onSelect: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(AppColors.Card)
-            .border(0.5.dp, AppColors.Border).padding(horizontal = 4.dp, vertical = 4.dp),
+            .border(1.dp, AppColors.Border).padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         for ((id, label, icon) in NAV_ITEMS) {
@@ -245,7 +245,7 @@ private fun BottomNav(current: String, onSelect: (String) -> Unit) {
             val tint = if (active) AppColors.Primary else AppColors.Muted
             Column(
                 Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp))
-                    .clickable { onSelect(id) }.padding(vertical = 6.dp),
+                    .clickable { onSelect(id) }.padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -257,12 +257,12 @@ private fun BottomNav(current: String, onSelect: (String) -> Unit) {
                     ) {
                         Icon(icon, contentDescription = label, tint = if (active) Color.White else AppColors.Primary, modifier = Modifier.size(24.dp))
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(label, fontSize = 11.sp, color = tint, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Text(label, fontSize = 12.sp, color = tint, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
                 } else {
                     Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.height(2.dp))
-                    Text(label, fontSize = 11.sp, color = tint, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Text(label, fontSize = 12.sp, color = tint, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
                 }
             }
         }
@@ -273,17 +273,17 @@ private fun BottomNav(current: String, onSelect: (String) -> Unit) {
 private fun NavRail(current: String, muted: Boolean, onSelect: (String) -> Unit) {
     Column(
         Modifier.width(220.dp).fillMaxHeight().background(AppColors.Card)
-            .border(0.5.dp, AppColors.Border).padding(horizontal = 12.dp, vertical = 16.dp)
+            .border(1.dp, AppColors.Border).padding(horizontal = 12.dp, vertical = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(AppColors.Primary),
+                Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(AppColors.Primary),
                 contentAlignment = Alignment.Center
             ) { Text("记", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("厂区收支台账", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
-                Text(AppEnv.p.name, fontSize = 11.sp, color = AppColors.Muted)
+                Text("厂区收支台账", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                Text(AppEnv.p.name, fontSize = 12.sp, color = AppColors.Muted)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -292,7 +292,7 @@ private fun NavRail(current: String, muted: Boolean, onSelect: (String) -> Unit)
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 4.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                     .background(if (active) AppColors.PrimarySoft else Color.Transparent)
-                    .clickable { onSelect(id) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    .clickable { onSelect(id) }.padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(icon, contentDescription = label, tint = if (active) AppColors.Primary else AppColors.Muted, modifier = Modifier.size(20.dp))
@@ -301,6 +301,6 @@ private fun NavRail(current: String, muted: Boolean, onSelect: (String) -> Unit)
             }
         }
         Spacer(Modifier.weight(1f))
-        Text("v3.0.0", fontSize = 11.sp, color = AppColors.Muted, modifier = Modifier.padding(horizontal = 4.dp))
+        Text("v3.0.0", fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }

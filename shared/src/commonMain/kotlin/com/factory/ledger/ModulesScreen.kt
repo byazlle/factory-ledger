@@ -41,7 +41,7 @@ fun ModulesScreen(store: LedgerStore, onBack: () -> Unit) {
             Button(
                 onClick = { editing = null; showForm = true },
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)
             ) { Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp)); Text(" 新增模块", fontSize = 13.sp) }
         }
@@ -95,7 +95,7 @@ fun ModulesScreen(store: LedgerStore, onBack: () -> Unit) {
                     }
                 }
             }
-            item { Spacer(Modifier.height(80.dp)) }
+            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 

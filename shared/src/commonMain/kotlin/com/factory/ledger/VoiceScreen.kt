@@ -349,7 +349,7 @@ fun VoiceScreen(
             if (chat.isEmpty() && drafts.isEmpty() && store.state.pending.isEmpty()) {
                 item {
                     Column(
-                        Modifier.fillParentMaxSize().padding(bottom = 80.dp),
+                        Modifier.fillParentMaxSize().padding(bottom = 32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -360,7 +360,7 @@ fun VoiceScreen(
                             Text("记", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Primary)
                         }
                         Spacer(Modifier.height(16.dp))
-                        Text("有什么我能帮你的吗？", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
+                        Text("有什么我能帮你的吗？", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
                         Spacer(Modifier.height(8.dp))
                         Text("记账、建账户、改模块、对账、查报表都能说；所有操作先确认再执行。", fontSize = 13.sp, color = AppColors.Muted)
                         Spacer(Modifier.height(16.dp))
@@ -389,7 +389,7 @@ fun VoiceScreen(
                     ) {
                         if (msg.role == "user") {
                             Box(
-                                Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                                Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 6.dp, 16.dp))
                                     .background(AppColors.Primary)
                                     .padding(horizontal = 12.dp, vertical = 8.dp)
                             ) {
@@ -397,9 +397,9 @@ fun VoiceScreen(
                             }
                         } else {
                             Column(
-                                Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp))
+                                Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 16.dp, 6.dp))
                                     .background(AppColors.Card)
-                                    .border(1.dp, AppColors.Border, RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp))
+                                    .border(1.dp, AppColors.Border, RoundedCornerShape(16.dp, 16.dp, 16.dp, 6.dp))
                                     .clickable(enabled = !msg.detail.isNullOrBlank()) { expandedMsg = if (expanded) null else msg.id }
                                     .padding(horizontal = 12.dp, vertical = 8.dp)
                                     .widthIn(max = 300.dp)
@@ -600,7 +600,7 @@ fun VoiceScreen(
                             .clickable { confirmClearChat = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Delete, "清空对话", tint = AppColors.Muted, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Delete, "清空对话", tint = AppColors.Muted, modifier = Modifier.size(24.dp))
                     }
                     Box(
                         Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp))
@@ -750,21 +750,21 @@ private fun ChatHistoryView(store: LedgerStore, onBack: () -> Unit) {
                                     ) {
                                         if (isUser) {
                                             Box(
-                                                Modifier.clip(RoundedCornerShape(14.dp, 14.dp, 4.dp, 14.dp))
+                                                Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 6.dp, 16.dp))
                                                     .background(AppColors.Primary)
-                                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp)
                                             ) {
-                                                Text(msg.text, fontSize = 13.sp, color = Color.White, modifier = Modifier.widthIn(max = 260.dp))
+                                                Text(msg.text, fontSize = 14.sp, color = Color.White, modifier = Modifier.widthIn(max = 260.dp))
                                             }
                                         } else {
                                             Column(
-                                                Modifier.clip(RoundedCornerShape(14.dp, 14.dp, 14.dp, 4.dp))
+                                                Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 16.dp, 6.dp))
                                                     .background(AppColors.Card)
-                                                    .border(1.dp, AppColors.Border, RoundedCornerShape(14.dp, 14.dp, 14.dp, 4.dp))
+                                                    .border(1.dp, AppColors.Border, RoundedCornerShape(16.dp, 16.dp, 16.dp, 6.dp))
                                                     .clickable(enabled = !msg.detail.isNullOrBlank()) {
                                                         expandedMsg = if (exp) null else msg.id
                                                     }
-                                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp)
                                                     .widthIn(max = 290.dp)
                                             ) {
                                                 Text(msg.text, fontSize = 13.sp, color = AppColors.Text)
@@ -789,7 +789,7 @@ private fun ChatHistoryView(store: LedgerStore, onBack: () -> Unit) {
                         }
                     }
                 }
-                item { Spacer(Modifier.height(80.dp)) }
+                item { Spacer(Modifier.height(32.dp)) }
             }
         }
     }

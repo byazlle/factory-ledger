@@ -74,7 +74,7 @@ fun AccountsScreen(store: LedgerStore) {
                     if (a.remark.isNotBlank()) Text(a.remark, fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            item { Spacer(Modifier.height(80.dp)) }
+            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 
@@ -216,7 +216,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = percent / 100f,
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(6.dp)),
                     color = AppColors.Primary,
                     trackColor = AppColors.Secondary
                 )
@@ -267,7 +267,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = embPercent / 100f,
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(6.dp)),
                     color = AppColors.Primary,
                     trackColor = AppColors.Secondary
                 )
@@ -388,7 +388,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("厂区收支台账 · 多端 v3.0.0（${AppEnv.p.name}）", fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 80.dp))
+        Text("厂区收支台账 · 多端 v3.0.0（${AppEnv.p.name}）", fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 32.dp))
     }
 
     val mode = showPwdDialog
@@ -487,7 +487,7 @@ fun LogsScreen(store: LedgerStore, onBack: () -> Unit) {
                         }
                     }
                 }
-                item { Spacer(Modifier.height(80.dp)) }
+                item { Spacer(Modifier.height(32.dp)) }
             }
         }
     }

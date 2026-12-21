@@ -166,7 +166,7 @@ private fun LedgerList(store: LedgerStore, onOpen: (String) -> Unit) {
                 items(list, key = { it.id }) { t ->
                     TxnCard(store, t) { onOpen(t.id) }
                 }
-                item { Spacer(Modifier.height(70.dp)) }
+                item { Spacer(Modifier.height(32.dp)) }
             }
         }
     }
@@ -467,17 +467,17 @@ private fun ReportTab(store: LedgerStore) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppCard(Modifier.weight(1f), padding = 12.dp) {
                 Text("收入合计", fontSize = 12.sp, color = AppColors.Muted)
-                Text("¥ ${moneyC(income)}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Success)
+                Text("¥ ${moneyC(income)}", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Success)
             }
             AppCard(Modifier.weight(1f), padding = 12.dp) {
                 Text("支出合计", fontSize = 12.sp, color = AppColors.Muted)
-                Text("¥ ${moneyC(expense)}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Destructive)
+                Text("¥ ${moneyC(expense)}", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Destructive)
             }
         }
         Spacer(Modifier.height(8.dp))
         AppCard {
             Text("本期净额", fontSize = 12.sp, color = AppColors.Muted)
-            Text("¥ ${moneyC(income - expense)}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
+            Text("¥ ${moneyC(income - expense)}", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
         }
         Spacer(Modifier.height(12.dp))
 
@@ -520,7 +520,7 @@ private fun ReportTab(store: LedgerStore) {
         }
         Spacer(Modifier.height(12.dp))
 
-        Spacer(Modifier.height(80.dp))
+        Spacer(Modifier.height(32.dp))
     }
 }
 

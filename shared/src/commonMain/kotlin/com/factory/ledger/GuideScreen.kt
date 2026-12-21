@@ -16,11 +16,11 @@ import androidx.compose.ui.unit.sp
 @Composable
 private fun GuideSection(title: String, vararg lines: String) {
     AppCard {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
         Spacer(Modifier.height(8.dp))
         for (l in lines) {
             Text(l, fontSize = 13.sp, color = AppColors.Text, lineHeight = 20.sp)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -30,10 +30,13 @@ private fun GuideSection(title: String, vararg lines: String) {
 fun GuideScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(AppColors.Bg)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onBack) { Text("← 返回", fontSize = 14.sp, color = AppColors.Primary) }
+            TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+                Text("← 返回", fontSize = 14.sp, color = AppColors.Primary)
+            }
+            Spacer(Modifier.width(12.dp))
             Text("使用说明", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
         }
         Column(
@@ -142,7 +145,7 @@ fun GuideScreen(onBack: () -> Unit) {
                 "· 局域网连不上：确认两台设备在同一 WiFi、主机已开启共享且密码一致、电脑防火墙允许应用访问网络；iOS 不能做主机。",
                 "· 换手机/电脑：导出备份包，在新设备上恢复即可；或直接用局域网对账同步。"
             )
-            Spacer(Modifier.height(80.dp))
+            Spacer(Modifier.height(32.dp))
         }
     }
 }

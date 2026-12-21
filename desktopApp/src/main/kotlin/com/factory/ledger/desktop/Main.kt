@@ -6,7 +6,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.factory.ledger.AppEnv
 import com.factory.ledger.AppRoot
-import com.factory.ledger.desktop.DesktopPlatform
+import com.factory.ledger.DesktopPlatform
 import com.factory.ledger.LedgerTheme
 import java.awt.Dimension
 
