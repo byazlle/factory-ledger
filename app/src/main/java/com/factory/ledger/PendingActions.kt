@@ -58,6 +58,12 @@ fun describeAction(a: PendingAction, store: LedgerStore): String {
     }
 }
 
+/** Picker 的 onSelect 不是最后一个参数，这里包一层让尾随 lambda 正常工作 */
+@Composable
+private fun Pick(label: String, value: String, options: List<Pair<String, String>>, onPick: (String) -> Unit) {
+    Picker(label, value, options, onPick)
+}
+
 /** 待确认操作卡片：确认前可展开逐项修改参数 */
 @Composable
 fun PendingActionCard(
@@ -107,7 +113,7 @@ fun PendingActionCard(
                 when (action.type) {
                     ActionTypes.NAVIGATE -> {
                         val cur = p["to"].orEmpty()
-                        Picker("目标页面", p["label"].orEmpty().ifEmpty { navLabelOf(cur) }, ROUTES.map { it.first to it.second }) { to ->
+                        Pick("目标页面", p["label"].orEmpty().ifEmpty { navLabelOf(cur) }, ROUTES.map { it.first to it.second }) { to ->
                             putAll("to" to to, "label" to ActionExecutor.navLabel(to))
                         }
                     }
@@ -125,7 +131,7 @@ fun PendingActionCard(
                     }
                     ActionTypes.ADD_ACCOUNT -> {
                         AppField("账户名称", p["name"].orEmpty(), { put("name", it) })
-                        Picker("账户类型", p["accountType"].orEmpty().ifEmpty { "银行卡" }, Defs.ACCOUNT_TYPES.map { it to it }, { put("accountType", it) })
+                        Pick("账户类型", p["accountType"].orEmpty().ifEmpty { "银行卡" }, Defs.ACCOUNT_TYPES.map { it to it }, { put("accountType", it) })
                         AppField("期初余额（元）", p["initial"].orEmpty().ifEmpty { "0" }, { put("initial", it) })
                         AppField("备注", p["remark"].orEmpty(), { put("remark", it) })
                     }
@@ -136,7 +142,7 @@ fun PendingActionCard(
                         AppField("分类（多个用逗号分隔）", p["categories"].orEmpty(), { put("categories", it) }, placeholder = "如：纸箱,胶带")
                     }
                     ActionTypes.ADD_CATEGORY -> {
-                        Picker("所属模块", store.state.modules.firstOrNull { it.id == p["moduleId"].orEmpty() }?.name ?: p["moduleName"].orEmpty().ifEmpty { "请选择" },
+                        Pick("所属模块", store.state.modules.firstOrNull { it.id == p["moduleId"].orEmpty() }?.name ?: p["moduleName"].orEmpty().ifEmpty { "请选择" },
                             store.state.modules.map { it.id to it.name }) { id ->
                             val m = store.state.modules.firstOrNull { it.id == id }
                             putAll("moduleId" to id, "moduleName" to (m?.name ?: ""))
@@ -144,35 +150,35 @@ fun PendingActionCard(
                         AppField("分类名称", p["categoryName"].orEmpty(), { put("categoryName", it) })
                     }
                     ActionTypes.DELETE_PARTY -> {
-                        Picker("要删除的往来对象", store.state.parties.firstOrNull { it.id == p["partyId"].orEmpty() }?.name ?: p["name"].orEmpty().ifEmpty { "请选择" },
+                        Pick("要删除的往来对象", store.state.parties.firstOrNull { it.id == p["partyId"].orEmpty() }?.name ?: p["name"].orEmpty().ifEmpty { "请选择" },
                             store.state.parties.map { it.id to "${it.name}（${it.partyType}）" }) { id ->
                             val x = store.state.parties.firstOrNull { it.id == id }
                             putAll("partyId" to id, "name" to (x?.name ?: ""))
                         }
                     }
                     ActionTypes.DELETE_ACCOUNT -> {
-                        Picker("要删除的账户", store.state.accounts.firstOrNull { it.id == p["accountId"].orEmpty() }?.name ?: p["name"].orEmpty().ifEmpty { "请选择" },
+                        Pick("要删除的账户", store.state.accounts.firstOrNull { it.id == p["accountId"].orEmpty() }?.name ?: p["name"].orEmpty().ifEmpty { "请选择" },
                             store.state.accounts.map { it.id to it.name }) { id ->
                             val x = store.state.accounts.firstOrNull { it.id == id }
                             putAll("accountId" to id, "name" to (x?.name ?: ""))
                         }
                     }
                     ActionTypes.DELETE_MODULE -> {
-                        Picker("要删除的模块", store.state.modules.firstOrNull { it.id == p["moduleId"].orEmpty() }?.name ?: p["name"].orEmpty().ifEmpty { "请选择" },
+                        Pick("要删除的模块", store.state.modules.firstOrNull { it.id == p["moduleId"].orEmpty() }?.name ?: p["name"].orEmpty().ifEmpty { "请选择" },
                             store.state.modules.map { it.id to "${it.name}（${dirLabel(it.direction)}）" }) { id ->
                             val x = store.state.modules.firstOrNull { it.id == id }
                             putAll("moduleId" to id, "name" to (x?.name ?: ""))
                         }
                     }
                     ActionTypes.DELETE_TXN, ActionTypes.RESTORE_TXN, ActionTypes.SET_ARCHIVE, ActionTypes.RECONCILE_TXN -> {
-                        Picker("目标流水", selectedTxnLabel, txnOptions) { id ->
+                        Pick("目标流水", selectedTxnLabel, txnOptions) { id ->
                             val t = store.state.txns.firstOrNull { it.id == id }
                             putAll("txnId" to id, "voucher" to (t?.voucherNo ?: ""))
                         }
                         AppField("凭证号（也可直接改）", p["voucher"].orEmpty(), { putAll("voucher" to it.trim(), "txnId" to "") })
                         if (action.type == ActionTypes.RECONCILE_TXN) {
                             Label("对账状态")
-                            Segment(listOf("未对账", "已对账", "有差异"), p["status"].orEmpty().ifEmpty { "已对账" }, { put("status", it) })
+                            Segment(listOf("未对账" to "未对账", "已对账" to "已对账", "有差异" to "有差异"), p["status"].orEmpty().ifEmpty { "已对账" }, { put("status", it) })
                             AppField("对账说明", p["note"].orEmpty(), { put("note", it) }, placeholder = "差异原因（可选）")
                         }
                         if (action.type == ActionTypes.SET_ARCHIVE) {

@@ -346,7 +346,7 @@ object VoiceParser {
     private fun parseEngineCommand(r: String): ParseResult.Action? {
         val t = r.trim().trim('。', '.', '!', '！')
         val action = Regex("切换|换|改用|使用|用|选|打开|启用")
-        val eng: String? = when {
+        val eng: String = when {
             Regex("(离线|本地)(语音|识别|语音包|模型)").containsMatchIn(t) && action.containsMatchIn(t) -> "offline"
             Regex("(系统|手机)(语音|识别)").containsMatchIn(t) && action.containsMatchIn(t) -> "system"
             Regex("自动").containsMatchIn(t) && Regex("(语音|引擎|识别)").containsMatchIn(t) && (action.containsMatchIn(t) || t == "自动") -> "auto"
@@ -611,7 +611,8 @@ object VoiceParser {
             if (!ruleHit && advisor != null) {
                 advisor.adviseModule(text, modules, categories)?.let { pair ->
                     moduleId = pair.first
-                    if (!pair.second.isNullOrEmpty()) categoryId = pair.second
+                    val advCat = pair.second
+                    if (!advCat.isNullOrEmpty()) categoryId = advCat
                 }
             }
 
