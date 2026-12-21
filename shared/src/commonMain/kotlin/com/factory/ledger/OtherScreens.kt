@@ -32,7 +32,7 @@ fun AccountsScreen(store: LedgerStore) {
     var editing by remember { mutableStateOf<Account?>(null) }
 
     Column(Modifier.fillMaxSize().background(AppColors.Bg).padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("资金账户", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
             Spacer(Modifier.weight(1f))
             Button(
@@ -46,28 +46,28 @@ fun AccountsScreen(store: LedgerStore) {
             items(store.state.accounts, key = { it.id }) { a ->
                 AppCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(a.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
-                        Spacer(Modifier.width(6.dp))
+                        Text(a.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                        Spacer(Modifier.width(8.dp))
                         Pill(a.accountType, AppColors.Secondary, AppColors.Muted)
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { editing = a; showForm = true }, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = { editing = a; showForm = true }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Default.Edit, "编辑", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                         }
                         IconButton(onClick = {
                             if (store.state.txns.any { !it.isDeleted && it.accountId == a.id }) toast("该账户已有流水，不能删除")
                             else { store.deleteAccount(a.id); toast("账户已删除") }
-                        }, modifier = Modifier.size(30.dp)) {
+                        }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Default.Delete, "删除", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column {
-                            Text("期初余额", fontSize = 11.sp, color = AppColors.Muted)
+                            Text("期初余额", fontSize = 12.sp, color = AppColors.Muted)
                             Text("¥ ${money(a.initialBalance)}", fontSize = 14.sp, color = AppColors.Text)
                         }
                         Column {
-                            Text("当前结余", fontSize = 11.sp, color = AppColors.Muted)
+                            Text("当前结余", fontSize = 12.sp, color = AppColors.Muted)
                             Text("¥ ${money(store.accountBalance(a))}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Primary)
                         }
                     }
@@ -92,6 +92,7 @@ private fun AccountFormDialog(store: LedgerStore, editing: Account?, onDismiss: 
     var error by remember { mutableStateOf("") }
 
     AlertDialog(
+        shape = RoundedCornerShape(16.dp),
         onDismissRequest = onDismiss,
         containerColor = AppColors.Card,
         title = { Text(if (editing == null) "新增账户" else "编辑账户", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
@@ -101,7 +102,7 @@ private fun AccountFormDialog(store: LedgerStore, editing: Account?, onDismiss: 
                 Picker("账户类型", type, Defs.ACCOUNT_TYPES.map { it to it }, { type = it })
                 AppField("期初余额（元）", initBal, { initBal = it })
                 AppField("备注", remark, { remark = it })
-                Text("已有流水记录，期初余额仅用于调整起算点。", fontSize = 11.sp, color = AppColors.Muted)
+                Text("已有流水记录，期初余额仅用于调整起算点。", fontSize = 12.sp, color = AppColors.Muted)
                 if (error.isNotEmpty()) Text(error, color = AppColors.Destructive, fontSize = 12.sp)
             }
         },
@@ -171,11 +172,11 @@ fun SettingsScreen(
     val embStatus = EmbeddingManager.status.value
 
     Column(Modifier.fillMaxSize().background(AppColors.Bg).padding(horizontal = 12.dp).verticalScroll(rememberScrollState())) {
-        Text("设置", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text, modifier = Modifier.padding(vertical = 10.dp))
+        Text("设置", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text, modifier = Modifier.padding(vertical = 12.dp))
 
         // 语音识别
         AppCard {
-            Text("语音识别", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+            Text("语音识别", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
             Spacer(Modifier.height(4.dp))
             Text("选择使用哪个语音引擎记账", fontSize = 12.sp, color = AppColors.Muted)
             Spacer(Modifier.height(8.dp))
@@ -190,7 +191,7 @@ fun SettingsScreen(
                     }
                 }
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 when (engine) {
                     "offline" -> "当前：离线语音包（SenseVoice，本地离线，不联网）"
@@ -207,7 +208,7 @@ fun SettingsScreen(
                     Text(if (modelReady) "离线语音包：已安装（约 229MB）" else "离线语音包：未安装（约 229MB）", fontSize = 13.sp, color = AppColors.Text, fontWeight = FontWeight.Medium)
                     Text(
                         if (downloading) dlStatus else "后台下载、不弹窗；断网/退出后再次下载会从已下进度续传。",
-                        fontSize = 11.sp, color = AppColors.Muted
+                        fontSize = 12.sp, color = AppColors.Muted
                     )
                 }
             }
@@ -215,7 +216,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = percent / 100f,
-                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
                     color = AppColors.Primary,
                     trackColor = AppColors.Secondary
                 )
@@ -246,27 +247,27 @@ fun SettingsScreen(
                 }
                 if (dlStatus.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
-                    Text(dlStatus, fontSize = 11.sp, color = AppColors.Muted)
+                    Text(dlStatus, fontSize = 12.sp, color = AppColors.Muted)
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         // 语义理解模型（Embedding）
         AppCard {
-            Text("语义理解模型（Embedding）", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+            Text("语义理解模型（Embedding）", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
             Spacer(Modifier.height(4.dp))
             Text(
                 "bge-base-zh-v1.5（INT8，约 98MB，768 维）：规则没听懂时辅助判断意图/方向，并按语义匹配你自定义的模块和分类。未安装时仅用规则解析。",
                 fontSize = 12.sp, color = AppColors.Muted
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(if (embedReady) "语义模型：已安装" else "语义模型：未安装（约 98MB）", fontSize = 13.sp, color = AppColors.Text, fontWeight = FontWeight.Medium)
             if (embDownloading) {
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = embPercent / 100f,
-                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
                     color = AppColors.Primary,
                     trackColor = AppColors.Secondary
                 )
@@ -305,27 +306,27 @@ fun SettingsScreen(
                 }
                 if (embStatus.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
-                    Text(embStatus, fontSize = 11.sp, color = AppColors.Muted)
+                    Text(embStatus, fontSize = 12.sp, color = AppColors.Muted)
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         // 模块与分类
         AppCard(modifier = Modifier.clickable { onOpenModules() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("模块与分类管理", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                    Text("模块与分类管理", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
                     Text("自定义模块名称、所属方向（收入/支出/转账）和分类；语音识别会自动匹配", fontSize = 12.sp, color = AppColors.Muted)
                 }
                 Text("进入 →", fontSize = 13.sp, color = AppColors.Primary)
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         // 访问口令
         AppCard {
-            Text("访问口令", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+            Text("访问口令", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
             Spacer(Modifier.height(4.dp))
             Text(if (hasPwd) "已开启访问口令保护" else "未设置访问口令", fontSize = 12.sp, color = AppColors.Muted)
             Spacer(Modifier.height(8.dp))
@@ -338,11 +339,11 @@ fun SettingsScreen(
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         // 备份
         AppCard {
-            Text("数据备份与恢复", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+            Text("数据备份与恢复", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
             Spacer(Modifier.height(4.dp))
             Text("当前：账户 ${store.state.accounts.size} · 流水 ${store.state.txns.size} · 模块 ${store.state.modules.size} · 分类 ${store.state.categories.size} · 附件 ${store.state.attachments.size}", fontSize = 12.sp, color = AppColors.Muted)
             Spacer(Modifier.height(8.dp))
@@ -351,43 +352,43 @@ fun SettingsScreen(
                 OutlinedButton(onClick = { importBackup() }, shape = RoundedCornerShape(10.dp)) { Text("从备份恢复", fontSize = 13.sp) }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         // 局域网对账同步
         AppCard(modifier = Modifier.clickable { onOpenLan() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("局域网对账同步", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                    Text("局域网对账同步", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
                     Text("同一 WiFi 下与另一台设备互通账本：设密码连接、相同流水自动合并、疑似重复逐条确认", fontSize = 12.sp, color = AppColors.Muted)
                 }
                 Text("进入 →", fontSize = 13.sp, color = AppColors.Primary)
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         // 使用说明
         AppCard(modifier = Modifier.clickable { onOpenGuide() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("使用说明（完整手册）", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                    Text("使用说明（完整手册）", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
                     Text("语音怎么说话、各页面功能、局域网对账、备份与常见问题", fontSize = 12.sp, color = AppColors.Muted)
                 }
                 Text("查看 →", fontSize = 13.sp, color = AppColors.Primary)
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         AppCard(modifier = Modifier.clickable { onOpenLogs() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("操作日志", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                    Text("操作日志", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
                     Text("新增 / 修改 / 删除 / 恢复 / 导入记录", fontSize = 12.sp, color = AppColors.Muted)
                 }
                 Text("查看 →", fontSize = 13.sp, color = AppColors.Primary)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text("厂区收支台账 · 多端 v3.0.0（${AppEnv.p.name}）", fontSize = 11.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 80.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("厂区收支台账 · 多端 v3.0.0（${AppEnv.p.name}）", fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 80.dp))
     }
 
     val mode = showPwdDialog
@@ -405,6 +406,7 @@ private fun PasswordDialog(store: LedgerStore, mode: String, onDismiss: () -> Un
     val existing = store.state.settings.passwordHash
 
     AlertDialog(
+        shape = RoundedCornerShape(16.dp),
         onDismissRequest = onDismiss,
         containerColor = AppColors.Card,
         title = { Text(when (mode) { "set" -> "设置口令"; "change" -> "修改口令"; else -> "关闭口令" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
@@ -446,7 +448,7 @@ private fun PasswordDialog(store: LedgerStore, mode: String, onDismiss: () -> Un
 fun LogsScreen(store: LedgerStore, onBack: () -> Unit) {
     var expanded by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().background(AppColors.Bg).padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("← 返回", fontSize = 14.sp, color = AppColors.Primary) }
             Text("操作日志", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
         }
@@ -464,24 +466,24 @@ fun LogsScreen(store: LedgerStore, onBack: () -> Unit) {
                             Spacer(Modifier.width(8.dp))
                             Text("操作人：${l.operator}", fontSize = 12.sp, color = AppColors.Muted)
                             Spacer(Modifier.weight(1f))
-                            Text(l.operatedAt.replace("T", " "), fontSize = 11.sp, color = AppColors.Muted)
+                            Text(l.operatedAt.replace("T", " "), fontSize = 12.sp, color = AppColors.Muted)
                         }
-                        if (l.txnId.isNotBlank()) Text("关联流水：${l.txnId.take(12)}…", fontSize = 11.sp, color = AppColors.Muted, modifier = Modifier.padding(top = 4.dp))
+                        if (l.txnId.isNotBlank()) Text("关联流水：${l.txnId.take(12)}…", fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(top = 4.dp))
                         if (expanded == l.id) {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             val before = l.before
                             val after = l.after
                             if (before != null) {
-                                Text("改动前", fontSize = 11.sp, color = AppColors.Muted)
-                                Text(before, fontSize = 10.sp, color = AppColors.Text, modifier = Modifier.background(AppColors.Secondary).padding(6.dp).fillMaxWidth())
+                                Text("改动前", fontSize = 12.sp, color = AppColors.Muted)
+                                Text(before, fontSize = 12.sp, color = AppColors.Text, modifier = Modifier.background(AppColors.Secondary).padding(8.dp).fillMaxWidth())
                             }
                             if (after != null) {
                                 Spacer(Modifier.height(4.dp))
-                                Text("改动后", fontSize = 11.sp, color = AppColors.Muted)
-                                Text(after, fontSize = 10.sp, color = AppColors.Text, modifier = Modifier.background(AppColors.Secondary).padding(6.dp).fillMaxWidth())
+                                Text("改动后", fontSize = 12.sp, color = AppColors.Muted)
+                                Text(after, fontSize = 12.sp, color = AppColors.Text, modifier = Modifier.background(AppColors.Secondary).padding(8.dp).fillMaxWidth())
                             }
                         } else {
-                            Text("点击查看前后快照", fontSize = 11.sp, color = AppColors.Primary, modifier = Modifier.padding(top = 4.dp))
+                            Text("点击查看前后快照", fontSize = 12.sp, color = AppColors.Primary, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }

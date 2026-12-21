@@ -129,7 +129,11 @@ data class AppState(
     /** 模块下的分类，可自定义 */
     val categories: List<CategoryDef> = Defs.CATEGORIES,
     /** 待确认的语音操作：确认后才执行，确认前可修改参数 */
-    val pending: List<PendingAction> = emptyList()
+    val pending: List<PendingAction> = emptyList(),
+    /** 局域网合并记录：已处理过的对方记录 id（自动去重/丢弃），避免重复拉取时再次出现 */
+    val mergedRemoteIds: List<String> = emptyList(),
+    /** 局域网合并记录：已确认“保留本地”的冲突项指纹（key=冲突 id，value=对方内容指纹） */
+    val dismissedConflicts: Map<String, String> = emptyMap()
 )
 
 @Serializable

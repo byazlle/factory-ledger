@@ -84,7 +84,7 @@ fun LanSyncScreen(
 
             if (role == "host") {
                 AppCard {
-                    Text("共享本机账本", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                    Text("共享本机账本", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
                     Spacer(Modifier.height(4.dp))
                     Text("开启后本机作为主机，等待对方用密码连接。仅监听局域网，停止共享即关闭。", fontSize = 12.sp, color = AppColors.Muted)
                     Spacer(Modifier.height(12.dp))
@@ -118,10 +118,10 @@ fun LanSyncScreen(
                         } else {
                             for (ip in ips) {
                                 Box(
-                                    Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(10.dp))
-                                        .background(AppColors.Secondary).padding(horizontal = 12.dp, vertical = 10.dp)
+                                    Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(AppColors.Secondary).padding(horizontal = 12.dp, vertical = 12.dp)
                                 ) {
-                                    Text("$ip:$hostPort", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text, style = TabularStyle)
+                                    Text("$ip:$hostPort", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text, style = TabularStyle)
                                 }
                             }
                         }
@@ -158,7 +158,7 @@ fun LanSyncScreen(
                 }
             } else {
                 AppCard {
-                    Text("连接局域网账本", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                    Text("连接局域网账本", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
                     Spacer(Modifier.height(4.dp))
                     Text("输入主机上显示的地址和密码。拉取后只会在本机生成合并预览，确认后才会改动本机账本。", fontSize = 12.sp, color = AppColors.Muted)
                     Spacer(Modifier.height(12.dp))
@@ -226,7 +226,7 @@ fun LanSyncScreen(
             Spacer(Modifier.height(12.dp))
             AppCard {
                 Text("对账规则", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 for (line in listOf(
                     "• 同一 id 且内容相同：视为同一笔。",
                     "• 同一 id 但内容不同：进入「冲突」，由你选择保留本地或采用对方。",
@@ -349,12 +349,12 @@ fun MergeReviewScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Pill(kindLabel(c.kind), AppColors.Secondary, AppColors.Primary)
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(8.dp))
                                 Pill(pillReason(c.reason), if (c.reason == "SIMILAR") AppColors.WarningBg else AppColors.OutBg, if (c.reason == "SIMILAR") AppColors.Warning else AppColors.Destructive)
                                 Spacer(Modifier.weight(1f))
                                 Text(if (open) "收起 ▴" else "详情 ▾", fontSize = 12.sp, color = AppColors.Primary)
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text(c.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AppColors.Text, lineHeight = 19.sp)
                             Spacer(Modifier.height(4.dp))
                             Text("本地：${c.localLabel}", fontSize = 12.sp, color = AppColors.Muted, maxLines = 2)
@@ -366,15 +366,15 @@ fun MergeReviewScreen(
                                     Text("两边内容完全一致", fontSize = 12.sp, color = AppColors.Muted)
                                 }
                                 for (f in c.fields) {
-                                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(AppColors.Secondary).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                        Text(f.name, fontSize = 11.sp, color = AppColors.Muted)
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(AppColors.Secondary).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                        Text(f.name, fontSize = 12.sp, color = AppColors.Muted)
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Column(Modifier.weight(1f)) {
-                                                Text("本地", fontSize = 11.sp, color = AppColors.Muted)
+                                                Text("本地", fontSize = 12.sp, color = AppColors.Muted)
                                                 Text(f.local.ifBlank { "（空）" }, fontSize = 13.sp, color = AppColors.Text, style = TabularStyle)
                                             }
                                             Column(Modifier.weight(1f)) {
-                                                Text("对方", fontSize = 11.sp, color = AppColors.Muted)
+                                                Text("对方", fontSize = 12.sp, color = AppColors.Muted)
                                                 Text(f.remote.ifBlank { "（空）" }, fontSize = 13.sp, color = AppColors.Text, style = TabularStyle)
                                             }
                                         }
@@ -402,7 +402,7 @@ fun MergeReviewScreen(
                                             Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                                                 .background(if (sel) AppColors.Primary else AppColors.Card)
                                                 .border(1.dp, if (sel) AppColors.Primary else AppColors.Border, RoundedCornerShape(10.dp))
-                                                .clickable { session.decisions[c.id] = opt }.padding(horizontal = 6.dp, vertical = 10.dp),
+                                                .clickable { session.decisions[c.id] = opt }.padding(horizontal = 8.dp, vertical = 12.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(label, fontSize = 12.sp, color = if (sel) Color.White else AppColors.Text, maxLines = 1)
@@ -473,8 +473,8 @@ fun MergeReviewScreen(
                     ) { Text("应用并回写主机", fontSize = 14.sp) }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text("应用前会自动保存本机快照，可在局域网页「撤销上次合并」。回写后需对方在主机上审核确认才会生效。", fontSize = 11.sp, color = AppColors.Muted, lineHeight = 16.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("应用前会自动保存本机快照，可在局域网页「撤销上次合并」。回写后需对方在主机上审核确认才会生效。", fontSize = 12.sp, color = AppColors.Muted, lineHeight = 16.sp)
         }
     }
 }

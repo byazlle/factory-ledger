@@ -30,9 +30,9 @@ fun Label(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun Pill(text: String, bg: Color, fg: Color) {
     Box(
-        Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 6.dp, vertical = 2.dp)
+        Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        Text(text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -91,7 +91,7 @@ fun Picker(
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(AppColors.Card)
                     .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
-                    .clickable { open = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    .clickable { open = true }.padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -122,7 +122,7 @@ fun Segment(options: List<Pair<String, String>>, selected: String, onSelect: (St
                 Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                     .background(if (sel) AppColors.Primary else AppColors.Card)
                     .border(1.dp, if (sel) AppColors.Primary else AppColors.Border, RoundedCornerShape(10.dp))
-                    .clickable { onSelect(id) }.padding(horizontal = 6.dp, vertical = 10.dp),
+                    .clickable { onSelect(id) }.padding(horizontal = 8.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(name, fontSize = 13.sp, color = if (sel) Color.White else AppColors.Text, maxLines = 1)
@@ -137,7 +137,7 @@ fun ChoiceChip(text: String, selected: Boolean, modifier: Modifier = Modifier, o
         modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(6.dp))
             .background(if (selected) AppColors.Primary else AppColors.Card)
             .border(1.dp, if (selected) AppColors.Primary else AppColors.Border, RoundedCornerShape(6.dp))
-            .clickable { onClick() }.padding(horizontal = 12.dp, vertical = 10.dp),
+            .clickable { onClick() }.padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(text, fontSize = 13.sp, color = if (selected) Color.White else AppColors.Text, maxLines = 1)

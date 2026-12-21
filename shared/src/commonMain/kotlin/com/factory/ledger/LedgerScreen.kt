@@ -35,13 +35,13 @@ fun LedgerScreen(store: LedgerStore, initialTab: Int = 0) {
 
     Column(Modifier.fillMaxSize().background(AppColors.Bg)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("台账", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
             Spacer(Modifier.width(12.dp))
             Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(AppColors.Secondary).padding(3.dp)
+                Modifier.clip(RoundedCornerShape(10.dp)).background(AppColors.Secondary).padding(4.dp)
             ) {
                 TabPill("流水", tab == 0) { tab = 0 }
                 TabPill("报表", tab == 1) { tab = 1 }
@@ -55,7 +55,7 @@ fun LedgerScreen(store: LedgerStore, initialTab: Int = 0) {
                     colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)
                 ) {
                     Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(2.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text("记一笔", fontSize = 13.sp)
                 }
             }
@@ -76,9 +76,9 @@ fun LedgerScreen(store: LedgerStore, initialTab: Int = 0) {
 @Composable
 private fun TabPill(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(8.dp))
+        Modifier.clip(RoundedCornerShape(10.dp))
             .background(if (selected) AppColors.Card else Color.Transparent)
-            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 5.dp)
+            .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         Text(text, fontSize = 13.sp, color = if (selected) AppColors.Text else AppColors.Muted, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
     }
@@ -111,36 +111,36 @@ private fun LedgerList(store: LedgerStore, onOpen: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppCard(Modifier.weight(1f), padding = 12.dp) {
                 Text("收入合计", fontSize = 12.sp, color = AppColors.Muted)
-                Text("¥ ${moneyC(income)}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Success)
+                Text("¥ ${moneyC(income)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Success)
             }
             AppCard(Modifier.weight(1f), padding = 12.dp) {
                 Text("支出合计", fontSize = 12.sp, color = AppColors.Muted)
-                Text("¥ ${moneyC(expense)}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Destructive)
+                Text("¥ ${moneyC(expense)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Destructive)
             }
         }
         Spacer(Modifier.height(8.dp))
 
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ChoiceChip("全部方向", dirFilter == "ALL") { dirFilter = "ALL" }
             ChoiceChip("收入", dirFilter == "IN") { dirFilter = "IN" }
             ChoiceChip("支出", dirFilter == "OUT") { dirFilter = "OUT" }
             ChoiceChip("转账", dirFilter == "TRANSFER") { dirFilter = "TRANSFER" }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ChoiceChip("全部模块", moduleFilter == "ALL") { moduleFilter = "ALL" }
             for (m in store.state.modules) ChoiceChip(m.name, moduleFilter == m.id) { moduleFilter = m.id }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ChoiceChip("有效流水", status == "active") { status = "active" }
@@ -175,30 +175,30 @@ private fun LedgerList(store: LedgerStore, onOpen: (String) -> Unit) {
 @Composable
 private fun TxnCard(store: LedgerStore, t: Txn, onClick: () -> Unit) {
     AppCard(modifier = Modifier, padding = 0.dp, onClick = onClick) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             DirectionBadge(t.direction)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.counterparty.ifBlank { store.moduleName(t.moduleId) }, fontSize = 14.sp, color = AppColors.Text, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(store.moduleName(t.moduleId), fontSize = 11.sp, color = AppColors.Muted)
-                    if (t.categoryId.isNotEmpty()) Text("· ${store.categoryName(t.categoryId)}", fontSize = 11.sp, color = AppColors.Muted)
+                    Text(store.moduleName(t.moduleId), fontSize = 12.sp, color = AppColors.Muted)
+                    if (t.categoryId.isNotEmpty()) Text("· ${store.categoryName(t.categoryId)}", fontSize = 12.sp, color = AppColors.Muted)
                     if (t.archived) Pill("已归档", AppColors.Secondary, AppColors.Muted)
                     ReconcilePill(t.reconcileStatus)
                 }
                 Text(
                     "${t.txnDate}  ${t.voucherNo}" + (if (t.remark.isNotBlank()) "  ${t.remark}" else ""),
-                    fontSize = 11.sp, color = AppColors.Muted, maxLines = 1
+                    fontSize = 12.sp, color = AppColors.Muted, maxLines = 1
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
                 val sign = when (t.direction) { "IN" -> "+"; "OUT" -> "-"; else -> "" }
                 Text(
-                    "$sign¥${money(t.amount)}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = TabularStyle,
+                    "$sign¥${money(t.amount)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, style = TabularStyle,
                     color = when (t.direction) { "IN" -> AppColors.Success; "OUT" -> AppColors.Destructive; else -> AppColors.Muted }
                 )
-                Text(store.accountName(t.accountId), fontSize = 11.sp, color = AppColors.Muted)
+                Text(store.accountName(t.accountId), fontSize = 12.sp, color = AppColors.Muted)
             }
         }
     }
@@ -229,9 +229,10 @@ private fun TxnFormDialog(store: LedgerStore, editing: Txn?, onDismiss: () -> Un
     val isEditing = editing != null
 
     AlertDialog(
+        shape = RoundedCornerShape(16.dp),
         onDismissRequest = onDismiss,
         containerColor = AppColors.Card,
-        title = { Text(if (isEditing) "编辑流水" else "记一笔", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        title = { Text(if (isEditing) "编辑流水" else "记一笔", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Segment(
@@ -326,12 +327,13 @@ private fun TxnDetailDialog(store: LedgerStore, t: Txn, onDismiss: () -> Unit, o
     }
 
     AlertDialog(
+        shape = RoundedCornerShape(16.dp),
         onDismissRequest = onDismiss,
         containerColor = AppColors.Card,
-        title = { Text("流水详情", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        title = { Text("流水详情", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     DirectionBadge(t.direction)
                     Text("¥ ${money(t.amount)}", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text, style = TabularStyle)
                     if (t.archived) Pill("已归档", AppColors.Secondary, AppColors.Muted)
@@ -346,7 +348,7 @@ private fun TxnDetailDialog(store: LedgerStore, t: Txn, onDismiss: () -> Unit, o
                 if (t.reconcileNote.isNotBlank()) Text("对账说明：${t.reconcileNote}", fontSize = 13.sp)
 
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!t.isDeleted) {
                         OutlinedButton(onClick = { onEdit(t) }, shape = RoundedCornerShape(10.dp)) { Text("编辑", fontSize = 13.sp) }
                         OutlinedButton(onClick = { store.toggleArchive(t.id); onDismiss() }, shape = RoundedCornerShape(10.dp)) {
@@ -360,7 +362,7 @@ private fun TxnDetailDialog(store: LedgerStore, t: Txn, onDismiss: () -> Unit, o
 
                 Spacer(Modifier.height(4.dp))
                 Label("对账状态")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (s in listOf("未对账", "已对账", "有差异")) {
                         ChoiceChip(s, reconcile == s) { reconcile = s }
                     }
@@ -384,14 +386,14 @@ private fun TxnDetailDialog(store: LedgerStore, t: Txn, onDismiss: () -> Unit, o
                 } else {
                     for (a in atts) {
                         Row(
-                            Modifier.fillMaxWidth().border(1.dp, AppColors.Border, RoundedCornerShape(8.dp)).padding(8.dp),
+                            Modifier.fillMaxWidth().border(1.dp, AppColors.Border, RoundedCornerShape(10.dp)).padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f).clickable { previewFile = a }) {
                                 Text(a.fileName, fontSize = 12.sp, color = AppColors.Text, maxLines = 1)
-                                Text("${a.fileSize / 1024} KB · ${a.uploadedAt.take(16).replace("T", " ")}", fontSize = 11.sp, color = AppColors.Muted)
+                                Text("${a.fileSize / 1024} KB · ${a.uploadedAt.take(16).replace("T", " ")}", fontSize = 12.sp, color = AppColors.Muted)
                             }
-                            IconButton(onClick = { store.removeAttachment(a.id); toast("附件已移除") }, modifier = Modifier.size(28.dp)) {
+                            IconButton(onClick = { store.removeAttachment(a.id); toast("附件已移除") }, modifier = Modifier.size(44.dp)) {
                                 Icon(Icons.Default.Delete, "删除附件", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                             }
                         }
@@ -408,6 +410,7 @@ private fun TxnDetailDialog(store: LedgerStore, t: Txn, onDismiss: () -> Unit, o
             try { AppEnv.p.decodeImage(pf.localPath) } catch (e: Throwable) { null }
         }
         AlertDialog(
+            shape = RoundedCornerShape(16.dp),
             onDismissRequest = { previewFile = null },
             containerColor = AppColors.Card,
             title = { Text(pf.fileName, fontSize = 14.sp) },
@@ -439,7 +442,7 @@ private fun ReportTab(store: LedgerStore) {
     val accounts = store.state.accounts
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).verticalScroll(rememberScrollState())) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChoiceChip("本周", period == "week") { period = "week" }
             ChoiceChip("本月", period == "month") { period = "month" }
             ChoiceChip("本季度", period == "quarter") { period = "quarter" }
@@ -476,11 +479,11 @@ private fun ReportTab(store: LedgerStore) {
             Text("本期净额", fontSize = 12.sp, color = AppColors.Muted)
             Text("¥ ${moneyC(income - expense)}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         AppCard {
             Text("按资金模块", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             for (m in store.state.modules) {
                 val rows = list.filter { it.moduleId == m.id }
                 val mi = rows.filter { it.direction == "IN" }.sumOf { it.amount }
@@ -494,15 +497,15 @@ private fun ReportTab(store: LedgerStore) {
                 }
             }
             Row(Modifier.fillMaxWidth()) {
-                Text("模块", fontSize = 11.sp, modifier = Modifier.weight(1.2f), color = AppColors.Muted)
-                Text("收入/支出/净额", fontSize = 11.sp, modifier = Modifier.weight(3f), color = AppColors.Muted)
+                Text("模块", fontSize = 12.sp, modifier = Modifier.weight(1.2f), color = AppColors.Muted)
+                Text("收入/支出/净额", fontSize = 12.sp, modifier = Modifier.weight(3f), color = AppColors.Muted)
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         AppCard {
             Text("按资金账户", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             for (a in accounts) {
                 val rows = list.filter { it.accountId == a.id }
                 val ai = rows.filter { it.direction == "IN" }.sumOf { it.amount }
@@ -515,7 +518,7 @@ private fun ReportTab(store: LedgerStore) {
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         Spacer(Modifier.height(80.dp))
     }

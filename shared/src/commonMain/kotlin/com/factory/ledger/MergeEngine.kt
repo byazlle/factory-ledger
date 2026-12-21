@@ -143,6 +143,9 @@ object MergeEngine {
         val remoteOnly = mutableListOf<String>()
         val candidates = mutableListOf<MergeCandidate>()
         fun decide(id: String, reason: String): MergeChoice = decisions[id] ?: if (reason == "SIMILAR") MergeChoice.BOTH else MergeChoice.LOCAL
+        // 已处理过的对方记录/已确认保留本地的冲突，重复合并时不再询问
+        val seenRemote = local.mergedRemoteIds.toMutableSet()
+        val dismissed = local.dismissedConflicts.toMutableMap()
 
         // ---------- 主数据：模块 / 分类 / 账户 ----------
         val modules = local.modules.toMutableList()
@@ -158,14 +161,19 @@ object MergeEngine {
             if (lm.id != rm.id) moduleRemap[rm.id] = lm.id
             if (lm.name != rm.name || lm.direction != rm.direction) {
                 val cid = "module:${lm.id}:${rm.id}"
-                candidates.add(MergeCandidate(
-                    cid, "MODULE", "MASTER_DIFF", "模块「${lm.name}」",
-                    "${lm.name}（${dirLabel(lm.direction)}）", "${rm.name}（${dirLabel(rm.direction)}）",
-                    listOf(FieldDiff("名称", lm.name, rm.name), FieldDiff("方向", dirLabel(lm.direction), dirLabel(rm.direction))),
-                    lm.id, rm.id
-                ))
-                if (decide(cid, "MASTER_DIFF") == MergeChoice.REMOTE) {
-                    modules[modules.indexOfFirst { it.id == lm.id }] = lm.copy(name = rm.name, direction = rm.direction)
+                val fp = shortHash("${rm.name}|${rm.direction}")
+                if (dismissed[cid] != fp) {
+                    candidates.add(MergeCandidate(
+                        cid, "MODULE", "MASTER_DIFF", "模块「${lm.name}」",
+                        "${lm.name}（${dirLabel(lm.direction)}）", "${rm.name}（${dirLabel(rm.direction)}）",
+                        listOf(FieldDiff("名称", lm.name, rm.name), FieldDiff("方向", dirLabel(lm.direction), dirLabel(rm.direction))),
+                        lm.id, rm.id
+                    ))
+                    if (decide(cid, "MASTER_DIFF") == MergeChoice.REMOTE) {
+                        modules[modules.indexOfFirst { it.id == lm.id }] = lm.copy(name = rm.name, direction = rm.direction)
+                    } else {
+                        dismissed[cid] = fp
+                    }
                 }
             }
         }
@@ -185,14 +193,19 @@ object MergeEngine {
             if (lc.id != rc.id) categoryRemap[rc.id] = lc.id
             if (lc.name != rc.name || lc.moduleId != targetMod) {
                 val cid = "category:${lc.id}:${rc.id}"
-                candidates.add(MergeCandidate(
-                    cid, "CATEGORY", "MASTER_DIFF", "分类「${lc.name}」",
-                    "${lc.name} → ${modules.firstOrNull { it.id == lc.moduleId }?.name ?: lc.moduleId}",
-                    "${rc.name} → ${modules.firstOrNull { it.id == targetMod }?.name ?: targetMod}",
-                    listOf(FieldDiff("名称", lc.name, rc.name)), lc.id, rc.id
-                ))
-                if (decide(cid, "MASTER_DIFF") == MergeChoice.REMOTE) {
-                    categories[categories.indexOfFirst { it.id == lc.id }] = lc.copy(name = rc.name, moduleId = targetMod)
+                val fp = shortHash("${rc.name}|${targetMod}")
+                if (dismissed[cid] != fp) {
+                    candidates.add(MergeCandidate(
+                        cid, "CATEGORY", "MASTER_DIFF", "分类「${lc.name}」",
+                        "${lc.name} → ${modules.firstOrNull { it.id == lc.moduleId }?.name ?: lc.moduleId}",
+                        "${rc.name} → ${modules.firstOrNull { it.id == targetMod }?.name ?: targetMod}",
+                        listOf(FieldDiff("名称", lc.name, rc.name)), lc.id, rc.id
+                    ))
+                    if (decide(cid, "MASTER_DIFF") == MergeChoice.REMOTE) {
+                        categories[categories.indexOfFirst { it.id == lc.id }] = lc.copy(name = rc.name, moduleId = targetMod)
+                    } else {
+                        dismissed[cid] = fp
+                    }
                 }
             }
         }
@@ -210,19 +223,24 @@ object MergeEngine {
             if (la.id != ra.id) accountRemap[ra.id] = la.id
             if (la.name != ra.name || la.accountType != ra.accountType || cents(la.initialBalance) != cents(ra.initialBalance)) {
                 val cid = "account:${la.id}:${ra.id}"
-                candidates.add(MergeCandidate(
-                    cid, "ACCOUNT", "MASTER_DIFF", "账户「${la.name}」",
-                    "${la.name} · ${la.accountType} · 期初 ¥${money(la.initialBalance)}",
-                    "${ra.name} · ${ra.accountType} · 期初 ¥${money(ra.initialBalance)}",
-                    listOf(
-                        FieldDiff("名称", la.name, ra.name),
-                        FieldDiff("类型", la.accountType, ra.accountType),
-                        FieldDiff("期初余额", money(la.initialBalance), money(ra.initialBalance))
-                    ),
-                    la.id, ra.id
-                ))
-                if (decide(cid, "MASTER_DIFF") == MergeChoice.REMOTE) {
-                    accounts[accounts.indexOfFirst { it.id == la.id }] = la.copy(name = ra.name, accountType = ra.accountType, initialBalance = ra.initialBalance)
+                val fp = shortHash("${ra.name}|${ra.accountType}|${cents(ra.initialBalance)}")
+                if (dismissed[cid] != fp) {
+                    candidates.add(MergeCandidate(
+                        cid, "ACCOUNT", "MASTER_DIFF", "账户「${la.name}」",
+                        "${la.name} · ${la.accountType} · 期初 ¥${money(la.initialBalance)}",
+                        "${ra.name} · ${ra.accountType} · 期初 ¥${money(ra.initialBalance)}",
+                        listOf(
+                            FieldDiff("名称", la.name, ra.name),
+                            FieldDiff("类型", la.accountType, ra.accountType),
+                            FieldDiff("期初余额", money(la.initialBalance), money(ra.initialBalance))
+                        ),
+                        la.id, ra.id
+                    ))
+                    if (decide(cid, "MASTER_DIFF") == MergeChoice.REMOTE) {
+                        accounts[accounts.indexOfFirst { it.id == la.id }] = la.copy(name = ra.name, accountType = ra.accountType, initialBalance = ra.initialBalance)
+                    } else {
+                        dismissed[cid] = fp
+                    }
                 }
             }
         }
@@ -252,24 +270,30 @@ object MergeEngine {
 
         for (rt0 in remote.txns) {
             val r = resolveRemoteTxn(rt0)
+            // 之前合并过（自动去重/已丢弃）的对方记录不再处理
+            if (r.id in seenRemote) continue
             val localSameId = local.txns.firstOrNull { it.id == r.id }
             if (localSameId != null) {
                 if (!txnContentEq(localSameId, r)) {
                     val cid = "txn:${r.id}"
-                    candidates.add(MergeCandidate(
-                        cid, "TXN", "SAME_ID_DIFF", "同一笔流水内容不同：${txnLabel(r, names)}",
-                        txnLabel(localSameId, names), txnLabel(r, names),
-                        txnDiff(localSameId, r, names), localSameId.id, r.id
-                    ))
-                    when (decide(cid, "SAME_ID_DIFF")) {
-                        MergeChoice.LOCAL -> {}
-                        MergeChoice.REMOTE -> {
-                            val idx = txns.indexOfFirst { it.id == localSameId.id }
-                            txns[idx] = r.copy(createdAt = localSameId.createdAt)
-                        }
-                        MergeChoice.BOTH -> {
-                            txns.add(r.copy(id = newId(), createdAt = nowStamp(), updatedAt = nowStamp()))
-                            remoteOnly.add("补充流水 ${txnLabel(r, names)}")
+                    val fp = shortHash(AppJson.encodeToString(r.copy(createdAt = "", updatedAt = "")))
+                    if (dismissed[cid] != fp) {
+                        candidates.add(MergeCandidate(
+                            cid, "TXN", "SAME_ID_DIFF", "同一笔流水内容不同：${txnLabel(r, names)}",
+                            txnLabel(localSameId, names), txnLabel(r, names),
+                            txnDiff(localSameId, r, names), localSameId.id, r.id
+                        ))
+                        when (decide(cid, "SAME_ID_DIFF")) {
+                            MergeChoice.LOCAL -> dismissed[cid] = fp
+                            MergeChoice.REMOTE -> {
+                                val idx = txns.indexOfFirst { it.id == localSameId.id }
+                                txns[idx] = r.copy(createdAt = localSameId.createdAt)
+                            }
+                            MergeChoice.BOTH -> {
+                                txns.add(r.copy(id = newId(), createdAt = nowStamp(), updatedAt = nowStamp()))
+                                remoteOnly.add("补充流水 ${txnLabel(r, names)}")
+                                dismissed[cid] = fp
+                            }
                         }
                     }
                 }
@@ -283,6 +307,7 @@ object MergeEngine {
             if (keptId != null) {
                 matchedLocal.add(keptId)
                 remoteTxnRemap[r.id] = keptId
+                seenRemote.add(r.id)
                 val kept = local.txns.firstOrNull { it.id == keptId }
                 autoMerged.add("${txnLabel(r, names)}（与本地 ${kept?.voucherNo ?: "同名流水"} 相同，已合并）")
                 val ki = txns.indexOfFirst { it.id == keptId }
@@ -303,7 +328,10 @@ object MergeEngine {
                 ))
                 matchedLocal.add(sim.id)
                 when (decide(cid, "SIMILAR")) {
-                    MergeChoice.LOCAL -> remoteTxnRemap[r.id] = sim.id
+                    MergeChoice.LOCAL -> {
+                        remoteTxnRemap[r.id] = sim.id
+                        seenRemote.add(r.id)
+                    }
                     MergeChoice.REMOTE -> {
                         val idx = txns.indexOfFirst { it.id == sim.id }
                         if (idx >= 0) txns.removeAt(idx)
@@ -311,7 +339,10 @@ object MergeEngine {
                         remoteTxnRemap[sim.id] = r.id
                         remoteTxnRemap[r.id] = r.id
                     }
-                    MergeChoice.BOTH -> txns.add(r)
+                    MergeChoice.BOTH -> {
+                        txns.add(r)
+                        seenRemote.add(r.id)
+                    }
                 }
                 continue
             }
@@ -355,7 +386,9 @@ object MergeEngine {
             attachments = attachments,
             logs = logs,
             modules = modules,
-            categories = categories
+            categories = categories,
+            mergedRemoteIds = seenRemote.toList(),
+            dismissedConflicts = dismissed
         )
         val summary = "自动合并 ${autoMerged.size} 条，对方独有新增 ${remoteOnly.size} 项，待确认 ${candidates.size} 条"
         return Resolution(state, addedFiles, autoMerged, remoteOnly, candidates, summary)

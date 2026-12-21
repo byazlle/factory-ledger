@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+    implementation("com.squareup.okio:okio:3.10.2")
     implementation("com.microsoft.onnxruntime:onnxruntime:1.20.0")
     implementation(fileTree("libs") { include("*.jar") })
 }

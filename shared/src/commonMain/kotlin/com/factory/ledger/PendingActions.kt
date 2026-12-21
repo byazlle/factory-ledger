@@ -91,22 +91,22 @@ fun PendingActionCard(
 
     AppCard(padding = 0.dp, modifier = Modifier.padding(bottom = 8.dp)) {
         Row(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.clip(RoundedCornerShape(6.dp)).background(AppColors.WarningBg).padding(horizontal = 6.dp, vertical = 2.dp)
-            ) { Text("待确认", fontSize = 10.sp, color = AppColors.Warning, fontWeight = FontWeight.Medium) }
+                Modifier.clip(RoundedCornerShape(6.dp)).background(AppColors.WarningBg).padding(horizontal = 8.dp, vertical = 4.dp)
+            ) { Text("待确认", fontSize = 12.sp, color = AppColors.Warning, fontWeight = FontWeight.Medium) }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(action.title, fontSize = 14.sp, color = AppColors.Text, fontWeight = FontWeight.Medium)
-                Text(describeAction(action, store).replace("\n", " · "), fontSize = 11.sp, color = AppColors.Muted, maxLines = 2)
+                Text(describeAction(action, store).replace("\n", " · "), fontSize = 12.sp, color = AppColors.Muted, maxLines = 2)
             }
             Text(if (expanded) "收起 ▴" else "修改 ▾", fontSize = 12.sp, color = AppColors.Primary)
         }
 
         if (expanded) {
-            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (action.type) {
                     ActionTypes.NAVIGATE -> {
                         val cur = p["to"].orEmpty()
@@ -179,7 +179,7 @@ fun PendingActionCard(
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -193,7 +193,7 @@ fun PendingActionCard(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
             ) { Text("取消", fontSize = 13.sp) }
             Spacer(Modifier.weight(1f))
-            Text("确认前可点「修改」调整", fontSize = 10.sp, color = AppColors.Muted)
+            Text("确认前可点「修改」调整", fontSize = 12.sp, color = AppColors.Muted)
         }
     }
 }

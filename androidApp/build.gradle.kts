@@ -46,6 +46,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("com.squareup.okio:okio:3.10.2")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation(fileTree("libs") { include("*.aar") })
 }

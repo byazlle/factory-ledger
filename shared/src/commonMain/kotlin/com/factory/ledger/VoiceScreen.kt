@@ -35,14 +35,14 @@ private fun navName(to: String): String = when (to) {
 @Composable
 private fun DayDivider(label: String) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center
     ) {
         Box(
-            Modifier.clip(RoundedCornerShape(50)).background(AppColors.Secondary)
-                .padding(horizontal = 12.dp, vertical = 3.dp)
+            Modifier.clip(RoundedCornerShape(6.dp)).background(AppColors.Secondary)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            Text(label, fontSize = 11.sp, color = AppColors.Muted)
+            Text(label, fontSize = 12.sp, color = AppColors.Muted)
         }
     }
 }
@@ -274,27 +274,27 @@ fun VoiceScreen(
     Column(Modifier.fillMaxSize().background(AppColors.Bg)) {
         // ---------- 顶部标题栏 ----------
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
                 Text("语音记账", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
-                Text("说一句就能记账 · 历史记录自动按日期保存", fontSize = 11.sp, color = AppColors.Muted)
+                Text("说一句就能记账 · 历史记录自动按日期保存", fontSize = 12.sp, color = AppColors.Muted)
             }
             Box(
-                Modifier.clip(RoundedCornerShape(50)).background(AppColors.Card)
-                    .border(1.dp, AppColors.Border, RoundedCornerShape(50))
+                Modifier.clip(RoundedCornerShape(6.dp)).background(AppColors.Card)
+                    .border(1.dp, AppColors.Border, RoundedCornerShape(6.dp))
                     .clickable { showEngineDialog = true }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(engineLabel, fontSize = 12.sp, color = AppColors.Primary, fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.width(8.dp))
             Box(
-                Modifier.clip(RoundedCornerShape(50)).background(AppColors.Card)
-                    .border(1.dp, AppColors.Border, RoundedCornerShape(50))
+                Modifier.clip(RoundedCornerShape(6.dp)).background(AppColors.Card)
+                    .border(1.dp, AppColors.Border, RoundedCornerShape(6.dp))
                     .clickable { showHistory = true }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text("记录${if (chat.isNotEmpty()) " ${chat.size}" else ""}", fontSize = 12.sp, color = AppColors.Text)
             }
@@ -305,16 +305,16 @@ fun VoiceScreen(
             Column(
                 Modifier.fillMaxWidth().background(AppColors.Secondary)
                     .clickable { onDownload() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("离线语音包后台下载中 $dlPercent%", fontSize = 12.sp, color = AppColors.Primary, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    Text("后台运行中", fontSize = 11.sp, color = AppColors.Muted)
+                    Text("后台运行中", fontSize = 12.sp, color = AppColors.Muted)
                 }
                 Spacer(Modifier.height(4.dp))
                 LinearProgressIndicator(
                     progress = dlPercent / 100f,
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(6.dp)),
                     color = AppColors.Primary,
                     trackColor = AppColors.Card
                 )
@@ -323,7 +323,7 @@ fun VoiceScreen(
             Row(
                 Modifier.fillMaxWidth().background(AppColors.Secondary)
                     .clickable { onDownload() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -354,14 +354,14 @@ fun VoiceScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Box(
-                            Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFE8EFEC)),
+                            Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFE8EFEC)),
                             contentAlignment = Alignment.Center
                         ) {
                             Text("记", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Primary)
                         }
                         Spacer(Modifier.height(16.dp))
                         Text("有什么我能帮你的吗？", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text("记账、建账户、改模块、对账、查报表都能说；所有操作先确认再执行。", fontSize = 13.sp, color = AppColors.Muted)
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -409,22 +409,22 @@ fun VoiceScreen(
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         if (expanded) "收起详情 ▴" else "查看详情 ▾",
-                                        fontSize = 11.sp, color = AppColors.Primary, fontWeight = FontWeight.Medium
+                                        fontSize = 12.sp, color = AppColors.Primary, fontWeight = FontWeight.Medium
                                     )
                                     if (expanded) {
-                                        Spacer(Modifier.height(6.dp))
+                                        Spacer(Modifier.height(8.dp))
                                         Text(
                                             msg.detail ?: "",
                                             fontSize = 12.sp, color = AppColors.Text, lineHeight = 18.sp,
-                                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                                                 .background(AppColors.Secondary).padding(8.dp)
                                         )
                                     }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(2.dp))
-                        Text(timeOfDay(msg.at), fontSize = 10.sp, color = AppColors.Muted)
+                        Spacer(Modifier.height(4.dp))
+                        Text(timeOfDay(msg.at), fontSize = 12.sp, color = AppColors.Muted)
                     }
                 }
             }
@@ -433,14 +433,14 @@ fun VoiceScreen(
             if (pendingList.isNotEmpty()) {
                 item(key = "pending-title") {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
+                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             "待确认操作（${pendingList.size}）", fontSize = 13.sp, fontWeight = FontWeight.Medium,
                             color = AppColors.Text, modifier = Modifier.weight(1f)
                         )
-                        Text("确认前可修改，不会自动执行", fontSize = 11.sp, color = AppColors.Muted)
+                        Text("确认前可修改，不会自动执行", fontSize = 12.sp, color = AppColors.Muted)
                     }
                 }
                 items(pendingList, key = { it.id }) { a ->
@@ -460,14 +460,14 @@ fun VoiceScreen(
             if (drafts.isNotEmpty()) {
                 item(key = "draft-title") {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
+                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             "待入账草稿（${drafts.size}）", fontSize = 13.sp, fontWeight = FontWeight.Medium,
                             color = AppColors.Text, modifier = Modifier.weight(1f)
                         )
-                        Text("点卡片可修改", fontSize = 11.sp, color = AppColors.Muted)
+                        Text("点卡片可修改", fontSize = 12.sp, color = AppColors.Muted)
                     }
                 }
                 itemsIndexed(drafts, key = { _, d -> d.id }) { idx, d ->
@@ -475,7 +475,7 @@ fun VoiceScreen(
                     AppCard(padding = 0.dp, modifier = Modifier.padding(bottom = 8.dp)) {
                         Row(
                             Modifier.fillMaxWidth().clickable { expandedId = if (expanded) null else d.id }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             DirectionBadge(d.direction)
@@ -487,14 +487,14 @@ fun VoiceScreen(
                                 )
                                 Text(
                                     "${store.moduleName(d.moduleId)} · ${store.accountName(d.accountId)} · ${d.date}",
-                                    fontSize = 11.sp, color = AppColors.Muted, maxLines = 1
+                                    fontSize = 12.sp, color = AppColors.Muted, maxLines = 1
                                 )
                             }
-                            Text("¥${d.amount}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
-                            Spacer(Modifier.width(6.dp))
+                            Text("¥${d.amount}", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                            Spacer(Modifier.width(8.dp))
                             IconButton(onClick = {
                                 drafts.removeAt(idx); syncDrafts(); if (expanded) expandedId = null
-                            }, modifier = Modifier.size(28.dp)) {
+                            }, modifier = Modifier.size(44.dp)) {
                                 Icon(Icons.Default.Delete, "删除草稿", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                             }
                         }
@@ -547,7 +547,7 @@ fun VoiceScreen(
                     }
                 }
                 item(key = "draft-actions") {
-                    Row(Modifier.padding(top = 4.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.padding(top = 4.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { confirmAll() }, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)) {
                             Text("全部确认入账（${drafts.size}）", fontSize = 14.sp)
                         }
@@ -560,29 +560,29 @@ fun VoiceScreen(
         }
 
         // ---------- 底部输入区 ----------
-        Column(Modifier.fillMaxWidth().background(AppColors.Card).padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().background(AppColors.Card).padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (recording) {
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(AppColors.Destructive))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("正在录音", fontSize = 13.sp, color = AppColors.Destructive, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.width(8.dp))
                     Text(fmtClock(seconds), fontSize = 13.sp, color = AppColors.Destructive)
                 }
             }
             if (manual) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { manual = false }) { Text("语音", fontSize = 13.sp, color = AppColors.Primary) }
                     OutlinedTextField(
                         value = inputText, onValueChange = { inputText = it },
                         placeholder = { Text("输入收支或指令，如：收客户货款2000", fontSize = 13.sp, color = AppColors.Muted) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp)
                     )
                     IconButton(onClick = {
@@ -603,7 +603,7 @@ fun VoiceScreen(
                         Icon(Icons.Default.Delete, "清空对话", tint = AppColors.Muted, modifier = Modifier.size(18.dp))
                     }
                     Box(
-                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50))
+                        Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp))
                             .background(if (recording) AppColors.Destructive else AppColors.Primary)
                             .clickable { toggleRecord() },
                         contentAlignment = Alignment.Center
@@ -627,6 +627,7 @@ fun VoiceScreen(
 
     if (showEngineDialog) {
         AlertDialog(
+            shape = RoundedCornerShape(16.dp),
             onDismissRequest = { showEngineDialog = false },
             containerColor = AppColors.Card,
             title = { Text("选择语音识别引擎", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
@@ -650,15 +651,15 @@ fun VoiceScreen(
                                         onDownload()
                                     } else toast("语音引擎已切换为：$title")
                                 }
-                                .padding(10.dp)
+                                .padding(12.dp)
                         ) {
                             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (sel) AppColors.Primary else AppColors.Text)
-                            Text(desc, fontSize = 11.sp, color = AppColors.Muted)
+                            Text(desc, fontSize = 12.sp, color = AppColors.Muted)
                         }
                     }
                     Text(
                         if (modelReady) "当前离线语音包：已安装" else "当前离线语音包：未安装（约 229MB）",
-                        fontSize = 11.sp, color = AppColors.Muted
+                        fontSize = 12.sp, color = AppColors.Muted
                     )
                 }
             },
@@ -668,6 +669,7 @@ fun VoiceScreen(
 
     if (confirmClearChat) {
         AlertDialog(
+            shape = RoundedCornerShape(16.dp),
             onDismissRequest = { confirmClearChat = false },
             containerColor = AppColors.Card,
             title = { Text("清空聊天记录？", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
@@ -699,7 +701,7 @@ private fun ChatHistoryView(store: LedgerStore, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(AppColors.Bg)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onBack) { Text("← 返回", fontSize = 14.sp, color = AppColors.Primary) }
@@ -725,14 +727,14 @@ private fun ChatHistoryView(store: LedgerStore, onBack: () -> Unit) {
                     val open = openDay == day
                     AppCard(padding = 0.dp, onClick = { openDay = if (open) null else day }) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(friendlyDay(day), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
                                 Text(
                                     "${msgs.size} 条 · 最后 ${timeOfDay(msgs.last().at)} · ${msgs.last().text.take(18)}",
-                                    fontSize = 11.sp, color = AppColors.Muted, maxLines = 1
+                                    fontSize = 12.sp, color = AppColors.Muted, maxLines = 1
                                 )
                             }
                             Text(if (open) "收起 ▴" else "展开 ▾", fontSize = 12.sp, color = AppColors.Primary)
@@ -750,7 +752,7 @@ private fun ChatHistoryView(store: LedgerStore, onBack: () -> Unit) {
                                             Box(
                                                 Modifier.clip(RoundedCornerShape(14.dp, 14.dp, 4.dp, 14.dp))
                                                     .background(AppColors.Primary)
-                                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                                    .padding(horizontal = 12.dp, vertical = 7.dp)
                                             ) {
                                                 Text(msg.text, fontSize = 13.sp, color = Color.White, modifier = Modifier.widthIn(max = 260.dp))
                                             }
@@ -762,25 +764,25 @@ private fun ChatHistoryView(store: LedgerStore, onBack: () -> Unit) {
                                                     .clickable(enabled = !msg.detail.isNullOrBlank()) {
                                                         expandedMsg = if (exp) null else msg.id
                                                     }
-                                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                                    .padding(horizontal = 12.dp, vertical = 7.dp)
                                                     .widthIn(max = 290.dp)
                                             ) {
                                                 Text(msg.text, fontSize = 13.sp, color = AppColors.Text)
                                                 if (!msg.detail.isNullOrBlank()) {
-                                                    Spacer(Modifier.height(3.dp))
-                                                    Text(if (exp) "收起详情 ▴" else "查看详情 ▾", fontSize = 11.sp, color = AppColors.Primary)
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(if (exp) "收起详情 ▴" else "查看详情 ▾", fontSize = 12.sp, color = AppColors.Primary)
                                                     if (exp) {
                                                         Spacer(Modifier.height(4.dp))
                                                         Text(
                                                             msg.detail ?: "", fontSize = 12.sp, color = AppColors.Text, lineHeight = 18.sp,
-                                                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                                                                 .background(AppColors.Secondary).padding(8.dp)
                                                         )
                                                     }
                                                 }
                                             }
                                         }
-                                        Text(timeOfDay(msg.at), fontSize = 10.sp, color = AppColors.Muted)
+                                        Text(timeOfDay(msg.at), fontSize = 12.sp, color = AppColors.Muted)
                                     }
                                 }
                             }
@@ -794,6 +796,7 @@ private fun ChatHistoryView(store: LedgerStore, onBack: () -> Unit) {
 
     if (confirmClear) {
         AlertDialog(
+            shape = RoundedCornerShape(16.dp),
             onDismissRequest = { confirmClear = false },
             containerColor = AppColors.Card,
             title = { Text("清空聊天记录？", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },

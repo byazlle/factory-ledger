@@ -32,7 +32,7 @@ fun ModulesScreen(store: LedgerStore, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(AppColors.Bg).padding(horizontal = 12.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onBack) { Text("← 返回", fontSize = 14.sp, color = AppColors.Primary) }
@@ -57,41 +57,41 @@ fun ModulesScreen(store: LedgerStore, onBack: () -> Unit) {
                 val used = store.state.txns.count { it.moduleId == m.id && !it.isDeleted }
                 AppCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(m.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
-                        Spacer(Modifier.width(6.dp))
+                        Text(m.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                        Spacer(Modifier.width(8.dp))
                         when (m.direction) {
                             "IN" -> Pill("收入", AppColors.InBg, AppColors.Success)
                             "OUT" -> Pill("支出", AppColors.OutBg, AppColors.Destructive)
                             else -> Pill("转账", AppColors.TransferBg, AppColors.Muted)
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { editing = m; showForm = true }, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = { editing = m; showForm = true }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Default.Edit, "编辑", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                         }
-                        IconButton(onClick = { deleting = m }, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = { deleting = m }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Default.Delete, "删除", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text("已有流水 $used 笔", fontSize = 11.sp, color = AppColors.Muted)
+                    Text("已有流水 $used 笔", fontSize = 12.sp, color = AppColors.Muted)
                     if (cats.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             for (c in cats) {
                                 Box(
-                                    Modifier.clip(RoundedCornerShape(50)).background(AppColors.Secondary)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    Modifier.clip(RoundedCornerShape(6.dp)).background(AppColors.Secondary)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
-                                    Text(c.name, fontSize = 11.sp, color = AppColors.Text)
+                                    Text(c.name, fontSize = 12.sp, color = AppColors.Text)
                                 }
                             }
                         }
                     } else {
                         Spacer(Modifier.height(4.dp))
-                        Text("暂无分类，点编辑可添加分类", fontSize = 11.sp, color = AppColors.Muted)
+                        Text("暂无分类，点编辑可添加分类", fontSize = 12.sp, color = AppColors.Muted)
                     }
                 }
             }
@@ -105,6 +105,7 @@ fun ModulesScreen(store: LedgerStore, onBack: () -> Unit) {
     val del = deleting
     if (del != null) {
         AlertDialog(
+            shape = RoundedCornerShape(16.dp),
             onDismissRequest = { deleting = null },
             containerColor = AppColors.Card,
             title = { Text("删除模块「${del.name}」？", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
@@ -148,6 +149,7 @@ private fun ModuleEditDialog(store: LedgerStore, editing: ModuleDef?, onDismiss:
     var error by remember { mutableStateOf("") }
 
     AlertDialog(
+        shape = RoundedCornerShape(16.dp),
         onDismissRequest = onDismiss,
         containerColor = AppColors.Card,
         title = { Text(if (editing == null) "新增模块" else "编辑模块", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
@@ -160,7 +162,7 @@ private fun ModuleEditDialog(store: LedgerStore, editing: ModuleDef?, onDismiss:
                     direction,
                     { direction = it }
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("分类", fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.weight(1f))
                     TextButton(onClick = { cats.add("" to "") }) {
@@ -168,10 +170,10 @@ private fun ModuleEditDialog(store: LedgerStore, editing: ModuleDef?, onDismiss:
                     }
                 }
                 if (cats.isEmpty()) {
-                    Text("暂无分类（可不填）。加了分类后，语音里说到分类名会自动归到本模块。", fontSize = 11.sp, color = AppColors.Muted)
+                    Text("暂无分类（可不填）。加了分类后，语音里说到分类名会自动归到本模块。", fontSize = 12.sp, color = AppColors.Muted)
                 }
                 for (i in cats.indices) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = cats[i].second,
                             onValueChange = { cats[i] = cats[i].first to it },
@@ -181,13 +183,13 @@ private fun ModuleEditDialog(store: LedgerStore, editing: ModuleDef?, onDismiss:
                             shape = RoundedCornerShape(10.dp),
                             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = AppColors.Text)
                         )
-                        IconButton(onClick = { cats.removeAt(i) }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { cats.removeAt(i) }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Default.Delete, "删除分类", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
                 if (editing != null) {
-                    Text("把模块改到别的方向后，其下分类方向会随之更新；已有流水的方向不会自动改变。", fontSize = 11.sp, color = AppColors.Muted)
+                    Text("把模块改到别的方向后，其下分类方向会随之更新；已有流水的方向不会自动改变。", fontSize = 12.sp, color = AppColors.Muted)
                 }
                 if (error.isNotEmpty()) Text(error, color = AppColors.Destructive, fontSize = 12.sp)
             }
