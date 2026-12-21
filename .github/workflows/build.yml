@@ -1,0 +1,64 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform & build-tools
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Download sherpa-onnx AAR
+        run: |
+          curl -L --retry 3 -o app/libs/sherpa-onnx-2.0.4.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+          ls -lh app/libs/
+
+      - name: Download & extract SenseVoice model
+        run: |
+          mkdir -p /tmp/sv
+          curl -L --retry 3 -o /tmp/sv/model.tar.bz2 \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
+          tar -xjf /tmp/sv/model.tar.bz2 -C /tmp/sv
+          SRC=$(find /tmp/sv -maxdepth 1 -type d -name "sherpa-onnx-sense-voice-*")
+          echo "model dir: $SRC"
+          mkdir -p app/src/main/assets/sensevoice
+          cp "$SRC/model.int8.onnx" app/src/main/assets/sensevoice/
+          cp "$SRC/tokens.txt" app/src/main/assets/sensevoice/
+          ls -lh app/src/main/assets/sensevoice/
+
+      - name: Grant Gradle permission
+        run: chmod +x gradlew
+
+      - name: Build APK
+        run: |
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Locate APK
+        run: |
+          find app/build/outputs -name "*.apk" -exec ls -lh {} \;
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-ledger-debug-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
