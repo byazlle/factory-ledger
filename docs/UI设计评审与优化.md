@@ -1,6 +1,6 @@
 # UI 设计评审与优化记录（v3.0.0）
 
-依据：`ai-ui-design-spec` 规范库（间距圆角与对齐、侧边栏与导航、卡片与看板、弹窗与表单、选择控件、动效、配色、字体与排版、平台规范、自查清单）。
+依据：界面设计规范库（间距圆角与对齐、侧边栏与导航、卡片与看板、弹窗与表单、选择控件、动效、配色、字体与排版、平台规范、自查清单）。
 
 评审对象：`shared/src/commonMain/kotlin/com/factory/ledger/` 下全部 Compose 页面与公共组件（`Ui.kt`、`Theme.kt`、`App.kt`、`VoiceScreen.kt`、`LedgerScreen.kt`、`OtherScreens.kt`、`ModulesScreen.kt`、`GuideScreen.kt`、`LanPages.kt`、`PendingActions.kt`）。
 

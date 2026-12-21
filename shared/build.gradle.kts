@@ -55,7 +55,8 @@ kotlin {
         val androidMain by getting {
             dependencies {
                 implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
-                implementation(fileTree("libs") { include("*.aar") })
+                // 本地 AAR 只用于编译：库模块不允许把本地 .aar 打进 AAR，运行期由 androidApp 的 libs 提供同一份
+                compileOnly(fileTree("libs") { include("*.aar") })
             }
         }
         val desktopMain by getting {
