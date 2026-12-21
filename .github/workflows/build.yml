@@ -1,5 +1,8 @@
 name: Build Android APK
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main, master ]
@@ -90,3 +93,14 @@ jobs:
           path: app/build/outputs/apk/release/factory-ledger.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Create Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete v1.0.0 --yes 2>/dev/null || true
+          gh release create v1.0.0 \
+            app/build/outputs/apk/release/factory-ledger.apk \
+            --title "厂区收支台账 v1.0.0" \
+            --notes "手机端离线语音记账版，APK 已签名，可直接安装" 2>&1 | tail -5
+          echo "Release URL: https://github.com/byazlle/factory-ledger-android/releases/download/v1.0.0/factory-ledger.apk"
