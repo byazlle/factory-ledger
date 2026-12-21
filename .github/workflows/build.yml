@@ -64,14 +64,29 @@ jobs:
         run: |
           ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Locate APK
+      - name: Sign APK with temporary keystore
         run: |
-          find app/build/outputs -name "*.apk" -exec ls -lh {} \;
+          UNSIGNED=$(find app/build/outputs/apk/release -name "*-unsigned.apk")
+          echo "unsigned: $UNSIGNED"
+          keytool -genkeypair -v -keystore /tmp/ledger.jks \
+            -storepass ledger123 -keypass ledger123 -alias ledger \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=FactoryLedger, OU=Factory, O=Factory, L=CN, S=CN, C=CN"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | grep '34.0.0' | head -1)
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | head -1)
+          fi
+          echo "apksigner: $APKSIGNER"
+          "$APKSIGNER" sign --ks /tmp/ledger.jks \
+            --ks-pass pass:ledger123 --key-pass pass:ledger123 \
+            --out app/build/outputs/apk/release/factory-ledger.apk "$UNSIGNED"
+          "$APKSIGNER" verify app/build/outputs/apk/release/factory-ledger.apk
+          ls -lh app/build/outputs/apk/release/factory-ledger.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: factory-ledger-debug-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: factory-ledger-apk
+          path: app/build/outputs/apk/release/factory-ledger.apk
           if-no-files-found: error
           retention-days: 30
