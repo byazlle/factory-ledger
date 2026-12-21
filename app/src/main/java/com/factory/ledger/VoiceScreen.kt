@@ -11,12 +11,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,11 +26,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 private val SUGGESTIONS = listOf("收到客户货款 2000", "店铺进货 1500", "王某借款 3000", "现金付电费 480")
@@ -39,58 +43,137 @@ private fun navName(to: String): String = when (to) {
     "/reports" -> "报表"; "/settings" -> "设置"; else -> to
 }
 
+private fun dayKey(at: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(at))
+private fun timeOfDay(at: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(at))
+
+private fun friendlyDay(key: String): String {
+    val today = dayKey(System.currentTimeMillis())
+    val cal = Calendar.getInstance(); cal.add(Calendar.DAY_OF_YEAR, -1)
+    val yesterday = dayKey(cal.timeInMillis)
+    val parts = key.split("-")
+    val md = if (parts.size == 3) "${parts[1]}月${parts[2]}日" else key
+    return when (key) {
+        today -> "今天 · $md"
+        yesterday -> "昨天 · $md"
+        else -> {
+            val y = if (parts.size == 3) parts[0] + "年" else ""
+            "$y$md"
+        }
+    }
+}
+
+@Composable
+private fun DayDivider(label: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Box(
+            Modifier.clip(RoundedCornerShape(50)).background(AppColors.Secondary)
+                .padding(horizontal = 12.dp, vertical = 3.dp)
+        ) {
+            Text(label, fontSize = 11.sp, color = AppColors.Muted)
+        }
+    }
+}
+
 @Composable
 fun VoiceScreen(
     store: LedgerStore,
     speech: SpeechController,
     onNavigate: (String) -> Unit,
-    onNeedModel: () -> Unit,
+    onDownload: () -> Unit,
     modelReady: Boolean
 ) {
     val ctx = LocalContext.current
     val drafts = remember { mutableStateListOf<DraftItem>() }
+    LaunchedEffect(Unit) {
+        drafts.clear()
+        drafts.addAll(store.state.drafts)
+    }
+    fun syncDrafts() { store.setDrafts(drafts.toList()) }
+
     var recording by remember { mutableStateOf(false) }
     var seconds by remember { mutableStateOf(0) }
     var manual by remember { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
     var expandedId by remember { mutableStateOf<String?>(null) }
+    var expandedMsg by remember { mutableStateOf<String?>(null) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showEngineDialog by remember { mutableStateOf(false) }
+    var confirmClearChat by remember { mutableStateOf(false) }
 
     val chat = store.state.chat
+    val engine = store.speechEngine()
+    val downloading = ModelManager.downloading.value
+    val dlPercent = ModelManager.percent.value
+    val dlStatus = ModelManager.status.value
 
-    fun appendChat(role: String, text: String) {
-        store.setChat(store.state.chat + ChatMsg(UUID.randomUUID().toString(), role, text, System.currentTimeMillis()))
+    val engineLabel = when (engine) {
+        "offline" -> if (modelReady) "离线语音" else "离线(未装)"
+        "system" -> "系统语音"
+        else -> if (modelReady) "自动·离线" else "自动·系统"
     }
+    val engineDesc = when (engine) {
+        "offline" -> "使用已下载的离线语音包（SenseVoice，不联网）"
+        "system" -> "使用手机系统语音识别（部分机型需联网）"
+        else -> "离线语音包已安装时优先用离线，否则用系统语音"
+    }
+
+    fun entriesDetail(entries: List<DraftItem>): String =
+        entries.mapIndexed { i, d ->
+            val party = if (d.partyName.isNotBlank()) " · 往来：${d.partyName}" else ""
+            "${i + 1}. ${dirLabel(d.direction)} ¥${d.amount} · ${store.moduleName(d.moduleId)}" +
+                    (if (d.categoryId.isNotBlank()) "/${store.categoryName(d.categoryId)}" else "") +
+                    " · ${store.accountName(d.accountId)}$party"
+        }.joinToString("\n")
 
     fun handleText(raw: String) {
         val text = raw.trim()
         if (text.isEmpty()) return
-        appendChat("user", text)
-        when (val res = VoiceParser.parse(text, store.state.accounts, store.state.parties, store.today())) {
+        store.appendChat("user", text)
+        val res = VoiceParser.parse(text, store.state.accounts, store.state.parties, store.today(),
+            store.state.modules, store.state.categories)
+        when (res) {
             is ParseResult.Entries -> {
                 drafts.addAll(res.entries)
-                appendChat("assistant", "识别到 ${res.entries.size} 笔，请在下方核对，确认后入账。")
+                syncDrafts()
+                store.appendChat(
+                    "assistant",
+                    "识别到 ${res.entries.size} 笔，请在下方逐笔核对，确认后入账。",
+                    entriesDetail(res.entries)
+                )
             }
             is ParseResult.Navigate -> {
                 onNavigate(res.to)
-                appendChat("assistant", "已进入「${navName(res.to)}」。")
+                store.appendChat("assistant", "已进入「${navName(res.to)}」。")
             }
             is ParseResult.AddParty -> {
                 if (store.state.parties.any { it.name == res.name }) {
-                    appendChat("assistant", "人物「${res.name}」已经存在，可直接挂到流水里。")
+                    store.appendChat("assistant", "人物「${res.name}」已经存在，可直接挂到流水里。")
                 } else {
                     store.addParty(Party(name = res.name, partyType = res.type))
-                    appendChat("assistant", "已新增人物：${res.name}（${res.type}）。")
+                    store.appendChat("assistant", "已新增人物：${res.name}（${res.type}）。")
                 }
             }
             is ParseResult.AddAccount -> {
                 store.addAccount(Account(name = res.name, accountType = VoiceParser.accountTypeOf(res.name)))
-                appendChat("assistant", "已新增账户：${res.name}。")
+                store.appendChat("assistant", "已新增账户：${res.name}。")
+            }
+            is ParseResult.AddModule -> {
+                val dup = store.state.modules.any { it.name == res.name }
+                if (dup) {
+                    store.appendChat("assistant", "模块「${res.name}」已经存在，可在台账模块管理里查看。")
+                } else {
+                    store.saveModule(null, res.name, res.direction, emptyList())
+                    store.appendChat("assistant", "已新增模块：${res.name}（${dirLabel(res.direction)}）。可在「模块与分类」里继续给它加分类。")
+                }
             }
             is ParseResult.QueryParty -> {
                 onNavigate("/parties")
-                appendChat("assistant", "已在往来里查看「${res.name}」，下面可核对其账目。")
+                store.appendChat("assistant", "已在往来里查看「${res.name}」，下面可核对其账目。")
             }
-            ParseResult.Empty -> appendChat("assistant", "没识别到金额或指令，可换个说法，或点键盘手动输入。")
+            ParseResult.Empty -> store.appendChat("assistant", "没识别到金额或指令，可换个说法，或点键盘手动输入。")
         }
     }
 
@@ -135,9 +218,14 @@ fun VoiceScreen(
             permLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        val mode = speech.start()
+        val mode = speech.start(engine)
         when (mode) {
-            "need_model" -> onNeedModel()
+            "need_model" -> {
+                if (engine == "offline") toast(ctx, "离线语音包未下载，已开始后台下载；可先切换为系统语音")
+                else toast(ctx, "语音识别不可用，已开始后台下载离线语音包")
+                onDownload()
+            }
+            "system_unavailable" -> toast(ctx, "手机系统语音识别不可用，请切换为离线语音包并后台下载")
             "none" -> toast(ctx, "语音识别不可用")
             else -> recording = true
         }
@@ -153,11 +241,12 @@ fun VoiceScreen(
             else valid.add(d)
         }
         if (valid.isEmpty()) {
-            appendChat("assistant", "草稿都不完整：需填日期、金额大于 0、选择账户。")
+            store.appendChat("assistant", "草稿都不完整：需填日期、金额大于 0、选择账户。")
             return
         }
         var inc = 0.0
         var exp = 0.0
+        val detailLines = mutableListOf<String>()
         for (d in valid) {
             val amt = d.amount.trim().toDouble()
             val partyName = d.partyName.trim()
@@ -175,25 +264,103 @@ fun VoiceScreen(
             )
             if (d.direction == "IN") inc += amt
             if (d.direction == "OUT") exp += amt
+            detailLines.add(
+                "${detailLines.size + 1}. ${d.date} ${dirLabel(d.direction)} ¥${money(amt)} · ${store.moduleName(d.moduleId)}" +
+                        (if (d.categoryId.isNotBlank()) "/${store.categoryName(d.categoryId)}" else "") +
+                        " · ${store.accountName(d.accountId)}" +
+                        (if (partyName.isNotEmpty()) " · 往来：$partyName" else "") +
+                        (if (d.remark.isNotBlank()) " · 备注：${d.remark}" else "")
+            )
         }
-        appendChat("assistant", "已入账 ${valid.size} 笔：收入 ¥${moneyC(inc)}，支出 ¥${moneyC(exp)}" + (if (bad > 0) "，$bad 笔未入账" else "") + "。")
+        store.appendChat(
+            "assistant",
+            "已入账 ${valid.size} 笔：收入 ¥${moneyC(inc)}，支出 ¥${moneyC(exp)}" + (if (bad > 0) "，$bad 笔未入账" else "") + "。",
+            detailLines.joinToString("\n")
+        )
         drafts.clear()
+        syncDrafts()
+    }
+
+    if (showHistory) {
+        ChatHistoryView(store, onBack = { showHistory = false })
+        return
     }
 
     Column(Modifier.fillMaxSize().background(AppColors.Bg)) {
-        if (!modelReady) {
+        // ---------- 顶部标题栏 ----------
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("语音记账", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
+                Text("说一句就能记账 · 历史记录自动按日期保存", fontSize = 11.sp, color = AppColors.Muted)
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(AppColors.Card)
+                    .border(1.dp, AppColors.Border, RoundedCornerShape(50))
+                    .clickable { showEngineDialog = true }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(engineLabel, fontSize = 12.sp, color = AppColors.Primary, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(AppColors.Card)
+                    .border(1.dp, AppColors.Border, RoundedCornerShape(50))
+                    .clickable { showHistory = true }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text("记录${if (chat.isNotEmpty()) " ${chat.size}" else ""}", fontSize = 12.sp, color = AppColors.Text)
+            }
+        }
+
+        // ---------- 语音包下载状态条（不弹窗，后台进行） ----------
+        if (downloading) {
+            Column(
+                Modifier.fillMaxWidth().background(AppColors.Secondary)
+                    .clickable { onDownload() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("离线语音包后台下载中 $dlPercent%", fontSize = 12.sp, color = AppColors.Primary, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text("后台运行中", fontSize = 11.sp, color = AppColors.Muted)
+                }
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = dlPercent / 100f,
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
+                    color = AppColors.Primary,
+                    trackColor = AppColors.Card
+                )
+            }
+        } else if (!modelReady && engine != "system") {
             Row(
-                Modifier.fillMaxWidth().background(AppColors.Secondary).clickable { onNeedModel() }
+                Modifier.fillMaxWidth().background(AppColors.Secondary)
+                    .clickable { onDownload() }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "离线语音包未下载 · 点击下载（约 229MB）。当前将使用系统语音识别。",
+                    "离线语音包未下载（约 229MB）· 点击后台下载，可断开/续传",
                     fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.weight(1f)
                 )
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) {
+
+        // ---------- 聊天区 ----------
+        val listState = rememberLazyListState()
+        val grouped = chat.groupBy { dayKey(it.at) }
+        LaunchedEffect(chat.size, drafts.size) {
+            delay(80)
+            val cnt = listState.layoutInfo.totalItemsCount
+            if (cnt > 0) listState.animateScrollToItem(cnt - 1)
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+        ) {
             if (chat.isEmpty() && drafts.isEmpty()) {
                 item {
                     Column(
@@ -205,12 +372,12 @@ fun VoiceScreen(
                             Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFE8EFEC)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.PlayArrow, null, tint = AppColors.Primary, modifier = Modifier.size(32.dp))
+                            Text("记", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Primary)
                         }
                         Spacer(Modifier.height(16.dp))
                         Text("有什么我能帮你的吗？", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
                         Spacer(Modifier.height(6.dp))
-                        Text("说一句就能记账，也能新增人物、新增账户、查账目。", fontSize = 13.sp, color = AppColors.Muted)
+                        Text("说一句就能记账，也能新增人物、账户、模块、查账目。", fontSize = 13.sp, color = AppColors.Muted)
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (s in SUGGESTIONS.take(2)) {
@@ -227,34 +394,68 @@ fun VoiceScreen(
                 }
             }
 
-            items(chat, key = { it.id }) { msg ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = if (msg.role == "user") Arrangement.End else Arrangement.Start
-                ) {
-                    if (msg.role == "user") {
-                        Text(
-                            msg.text, fontSize = 14.sp, color = Color.White,
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(AppColors.Primary)
-                                .padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 280.dp)
-                        )
-                    } else {
-                        Text(
-                            msg.text, fontSize = 14.sp, color = AppColors.Text,
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(AppColors.Card)
-                                .border(1.dp, AppColors.Border, RoundedCornerShape(16.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 300.dp)
-                        )
+            for ((day, msgs) in grouped) {
+                item(key = "day-$day") { DayDivider(friendlyDay(day)) }
+                items(msgs, key = { it.id }) { msg ->
+                    val expanded = expandedMsg == msg.id
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalAlignment = if (msg.role == "user") Alignment.End else Alignment.Start
+                    ) {
+                        if (msg.role == "user") {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                                    .background(AppColors.Primary)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(msg.text, fontSize = 14.sp, color = Color.White, modifier = Modifier.widthIn(max = 270.dp))
+                            }
+                        } else {
+                            Column(
+                                Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp))
+                                    .background(AppColors.Card)
+                                    .border(1.dp, AppColors.Border, RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp))
+                                    .clickable(enabled = !msg.detail.isNullOrBlank()) { expandedMsg = if (expanded) null else msg.id }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .widthIn(max = 300.dp)
+                            ) {
+                                Text(msg.text, fontSize = 14.sp, color = AppColors.Text)
+                                if (!msg.detail.isNullOrBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        if (expanded) "收起详情 ▴" else "查看详情 ▾",
+                                        fontSize = 11.sp, color = AppColors.Primary, fontWeight = FontWeight.Medium
+                                    )
+                                    if (expanded) {
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            msg.detail ?: "",
+                                            fontSize = 12.sp, color = AppColors.Text, lineHeight = 18.sp,
+                                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                                .background(AppColors.Secondary).padding(8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(timeOfDay(msg.at), fontSize = 10.sp, color = AppColors.Muted)
                     }
                 }
             }
 
             if (drafts.isNotEmpty()) {
-                item {
-                    Text(
-                        "待入账草稿（${drafts.size}）", fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                        color = AppColors.Text, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
-                    )
+                item(key = "draft-title") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "待入账草稿（${drafts.size}）", fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                            color = AppColors.Text, modifier = Modifier.weight(1f)
+                        )
+                        Text("点卡片可修改", fontSize = 11.sp, color = AppColors.Muted)
+                    }
                 }
                 itemsIndexed(drafts, key = { _, d -> d.id }) { idx, d ->
                     val expanded = expandedId == d.id
@@ -268,17 +469,19 @@ fun VoiceScreen(
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    d.partyName.ifBlank { Defs.moduleName(d.moduleId) },
+                                    d.partyName.ifBlank { store.moduleName(d.moduleId) },
                                     fontSize = 14.sp, color = AppColors.Text, maxLines = 1
                                 )
                                 Text(
-                                    "${Defs.moduleName(d.moduleId)} · ${store.accountName(d.accountId)}",
+                                    "${store.moduleName(d.moduleId)} · ${store.accountName(d.accountId)} · ${d.date}",
                                     fontSize = 11.sp, color = AppColors.Muted, maxLines = 1
                                 )
                             }
                             Text("¥${d.amount}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
                             Spacer(Modifier.width(6.dp))
-                            IconButton(onClick = { drafts.removeAt(idx); if (expanded) expandedId = null }, modifier = Modifier.size(28.dp)) {
+                            IconButton(onClick = {
+                                drafts.removeAt(idx); syncDrafts(); if (expanded) expandedId = null
+                            }, modifier = Modifier.size(28.dp)) {
                                 Icon(Icons.Default.Delete, "删除草稿", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                             }
                         }
@@ -287,46 +490,54 @@ fun VoiceScreen(
                                 Segment(
                                     listOf("IN" to "收入", "OUT" to "支出", "TRANSFER" to "转账"),
                                     d.direction,
-                                    { drafts[idx] = d.copy(direction = it, categoryId = "") }
+                                    {
+                                        drafts[idx] = d.copy(
+                                            direction = it,
+                                            categoryId = "",
+                                            moduleId = store.defaultModuleFor(it)
+                                        ); syncDrafts()
+                                    }
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                AppField("日期", d.date, { drafts[idx] = d.copy(date = it) })
+                                AppField("日期", d.date, { drafts[idx] = d.copy(date = it); syncDrafts() })
                                 Spacer(Modifier.height(8.dp))
-                                AppField("金额（元）", d.amount, { drafts[idx] = d.copy(amount = it) })
+                                AppField("金额（元）", d.amount, { drafts[idx] = d.copy(amount = it); syncDrafts() })
                                 Spacer(Modifier.height(8.dp))
+                                val moduleOptions = store.state.modules.filter { it.direction == d.direction }
+                                    .ifEmpty { store.state.modules.filter { it.direction != "TRANSFER" } }
                                 Picker(
-                                    "资金模块", Defs.moduleName(d.moduleId),
-                                    Defs.MODULES.map { it.id to it.name },
-                                    { drafts[idx] = d.copy(moduleId = it, categoryId = "") }
+                                    "资金模块", store.moduleName(d.moduleId),
+                                    moduleOptions.map { it.id to it.name },
+                                    { drafts[idx] = d.copy(moduleId = it, categoryId = ""); syncDrafts() }
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Picker(
                                     "分类",
-                                    Defs.categoryName(d.categoryId).ifEmpty { "无分类" },
-                                    listOf("" to "无分类") + Defs.CATEGORIES.filter { it.moduleId == d.moduleId }.map { it.id to it.name },
-                                    { drafts[idx] = d.copy(categoryId = it) }
+                                    store.categoryName(d.categoryId).ifEmpty { "无分类" },
+                                    listOf("" to "无分类") + store.state.categories.filter { it.moduleId == d.moduleId }.map { it.id to it.name },
+                                    { drafts[idx] = d.copy(categoryId = it); syncDrafts() }
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Picker(
                                     "账户",
                                     store.state.accounts.firstOrNull { it.id == d.accountId }?.name ?: "请选择",
                                     store.state.accounts.map { it.id to it.name },
-                                    { drafts[idx] = d.copy(accountId = it) }
+                                    { drafts[idx] = d.copy(accountId = it); syncDrafts() }
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                AppField("往来对象", d.partyName, { drafts[idx] = d.copy(partyName = it) }, placeholder = "可选")
+                                AppField("往来对象", d.partyName, { drafts[idx] = d.copy(partyName = it); syncDrafts() }, placeholder = "可选，填客户或店铺名称")
                                 Spacer(Modifier.height(8.dp))
-                                AppField("备注 / 说明", d.remark, { drafts[idx] = d.copy(remark = it) }, placeholder = "这笔款项的用途、单号等说明")
+                                AppField("备注 / 说明", d.remark, { drafts[idx] = d.copy(remark = it); syncDrafts() }, placeholder = "这笔款项的用途、单号等说明")
                             }
                         }
                     }
                 }
-                item {
+                item(key = "draft-actions") {
                     Row(Modifier.padding(top = 4.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { confirmAll() }, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)) {
                             Text("全部确认入账（${drafts.size}）", fontSize = 14.sp)
                         }
-                        OutlinedButton(onClick = { drafts.clear() }, shape = RoundedCornerShape(10.dp)) {
+                        OutlinedButton(onClick = { drafts.clear(); syncDrafts() }, shape = RoundedCornerShape(10.dp)) {
                             Text("清空草稿", fontSize = 14.sp)
                         }
                     }
@@ -334,9 +545,14 @@ fun VoiceScreen(
             }
         }
 
-        Column(Modifier.fillMaxWidth().background(AppColors.Card).padding(horizontal = 10.dp, vertical = 10.dp)) {
+        // ---------- 底部输入区 ----------
+        Column(Modifier.fillMaxWidth().background(AppColors.Card).padding(horizontal = 10.dp, vertical = 8.dp)) {
             if (recording) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(AppColors.Destructive))
                     Spacer(Modifier.width(6.dp))
                     Text("正在录音", fontSize = 13.sp, color = AppColors.Destructive, fontWeight = FontWeight.Medium)
@@ -346,13 +562,14 @@ fun VoiceScreen(
             }
             if (manual) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IconButton(onClick = { manual = false }) {
-                        Icon(Icons.Default.PlayArrow, "切回语音", tint = AppColors.Primary)
-                    }
+                    TextButton(onClick = { manual = false }) { Text("语音", fontSize = 13.sp, color = AppColors.Primary) }
                     OutlinedTextField(
                         value = inputText, onValueChange = { inputText = it },
-                        placeholder = { Text("输入这笔收支或指令，回车发送", fontSize = 13.sp, color = AppColors.Muted) },
-                        singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)
+                        placeholder = { Text("输入收支或指令，如：收客户货款2000", fontSize = 13.sp, color = AppColors.Muted) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp)
                     )
                     IconButton(onClick = {
                         if (inputText.isNotBlank()) {
@@ -364,27 +581,216 @@ fun VoiceScreen(
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = {
-                        store.setChat(emptyList()); drafts.clear()
-                    }) {
-                        Icon(Icons.Default.Delete, "清空对话", tint = AppColors.Muted)
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(AppColors.Secondary)
+                            .clickable { confirmClearChat = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Delete, "清空对话", tint = AppColors.Muted, modifier = Modifier.size(18.dp))
                     }
                     Box(
-                        Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50))
+                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50))
                             .background(if (recording) AppColors.Destructive else AppColors.Primary)
                             .clickable { toggleRecord() },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            if (recording) "停止  " + String.format("%d:%02d", seconds / 60, seconds % 60) else "点击说话",
+                            if (recording) "停止录音  " + String.format("%d:%02d", seconds / 60, seconds % 60) else "点击说话",
                             color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium
                         )
                     }
-                    IconButton(onClick = { manual = true }) {
-                        Icon(Icons.Default.Add, "手动输入", tint = AppColors.Primary)
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(AppColors.Secondary)
+                            .clickable { manual = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Add, "键盘输入", tint = AppColors.Primary, modifier = Modifier.size(20.dp))
                     }
                 }
             }
         }
+    }
+
+    if (showEngineDialog) {
+        AlertDialog(
+            onDismissRequest = { showEngineDialog = false },
+            containerColor = AppColors.Card,
+            title = { Text("选择语音识别引擎", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((id, title, desc) in listOf(
+                        Triple("auto", "自动（推荐）", "离线语音包已安装时优先离线，否则用系统语音"),
+                        Triple("offline", "离线语音包（SenseVoice）", "本地识别、不联网；需先下载约 229MB 语音包"),
+                        Triple("system", "系统语音", "用手机自带语音识别，部分机型需要联网")
+                    )) {
+                        val sel = engine == id
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(if (sel) AppColors.InBg else AppColors.Card)
+                                .border(1.dp, if (sel) AppColors.Primary else AppColors.Border, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    store.setSpeechEngine(id)
+                                    showEngineDialog = false
+                                    if (id == "offline" && !modelReady) {
+                                        toast(ctx, "离线语音包还未下载，已开始后台下载")
+                                        onDownload()
+                                    } else toast(ctx, "语音引擎已切换为：$title")
+                                }
+                                .padding(10.dp)
+                        ) {
+                            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (sel) AppColors.Primary else AppColors.Text)
+                            Text(desc, fontSize = 11.sp, color = AppColors.Muted)
+                        }
+                    }
+                    Text(
+                        if (modelReady) "当前离线语音包：已安装" else "当前离线语音包：未安装（约 229MB）",
+                        fontSize = 11.sp, color = AppColors.Muted
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showEngineDialog = false }) { Text("关闭") } }
+        )
+    }
+
+    if (confirmClearChat) {
+        AlertDialog(
+            onDismissRequest = { confirmClearChat = false },
+            containerColor = AppColors.Card,
+            title = { Text("清空聊天记录？", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text("将清空全部 ${chat.size} 条聊天记录和当前草稿，已入账的流水不受影响。", fontSize = 13.sp, color = AppColors.Text) },
+            confirmButton = {
+                Button(
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Destructive),
+                    onClick = {
+                        store.setChat(emptyList()); drafts.clear(); syncDrafts()
+                        confirmClearChat = false
+                    }
+                ) { Text("清空", color = Color.White) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearChat = false }) { Text("取消") } }
+        )
+    }
+}
+
+/** 聊天记录：按日期收纳，点开某一天可看当天全部对话与详情 */
+@Composable
+private fun ChatHistoryView(store: LedgerStore, onBack: () -> Unit) {
+    val chat = store.state.chat
+    val grouped = chat.groupBy { dayKey(it.at) }.toList().sortedByDescending { it.first }
+    var openDay by remember { mutableStateOf<String?>(null) }
+    var expandedMsg by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().background(AppColors.Bg)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) { Text("← 返回", fontSize = 14.sp, color = AppColors.Primary) }
+            Text("聊天记录", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
+            Spacer(Modifier.weight(1f))
+            if (chat.isNotEmpty()) {
+                TextButton(onClick = { confirmClear = true }) { Text("清空", fontSize = 13.sp, color = AppColors.Destructive) }
+            }
+        }
+        if (grouped.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("还没有聊天记录", fontSize = 14.sp, color = AppColors.Muted)
+                Spacer(Modifier.height(4.dp))
+                Text("回到语音记账说一句，记录会按日期自动收纳在这里。", fontSize = 12.sp, color = AppColors.Muted)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(grouped, key = { it.first }) { (day, msgs) ->
+                    val open = openDay == day
+                    AppCard(padding = 0.dp, onClick = { openDay = if (open) null else day }) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(friendlyDay(day), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                                Text(
+                                    "${msgs.size} 条 · 最后 ${timeOfDay(msgs.last().at)} · ${msgs.last().text.take(18)}",
+                                    fontSize = 11.sp, color = AppColors.Muted, maxLines = 1
+                                )
+                            }
+                            Text(if (open) "收起 ▴" else "展开 ▾", fontSize = 12.sp, color = AppColors.Primary)
+                        }
+                        if (open) {
+                            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                                for (msg in msgs) {
+                                    val isUser = msg.role == "user"
+                                    val exp = expandedMsg == msg.id
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
+                                    ) {
+                                        if (isUser) {
+                                            Box(
+                                                Modifier.clip(RoundedCornerShape(14.dp, 14.dp, 4.dp, 14.dp))
+                                                    .background(AppColors.Primary)
+                                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                            ) {
+                                                Text(msg.text, fontSize = 13.sp, color = Color.White, modifier = Modifier.widthIn(max = 260.dp))
+                                            }
+                                        } else {
+                                            Column(
+                                                Modifier.clip(RoundedCornerShape(14.dp, 14.dp, 14.dp, 4.dp))
+                                                    .background(AppColors.Card)
+                                                    .border(1.dp, AppColors.Border, RoundedCornerShape(14.dp, 14.dp, 14.dp, 4.dp))
+                                                    .clickable(enabled = !msg.detail.isNullOrBlank()) {
+                                                        expandedMsg = if (exp) null else msg.id
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                                    .widthIn(max = 290.dp)
+                                            ) {
+                                                Text(msg.text, fontSize = 13.sp, color = AppColors.Text)
+                                                if (!msg.detail.isNullOrBlank()) {
+                                                    Spacer(Modifier.height(3.dp))
+                                                    Text(if (exp) "收起详情 ▴" else "查看详情 ▾", fontSize = 11.sp, color = AppColors.Primary)
+                                                    if (exp) {
+                                                        Spacer(Modifier.height(4.dp))
+                                                        Text(
+                                                            msg.detail ?: "", fontSize = 12.sp, color = AppColors.Text, lineHeight = 18.sp,
+                                                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                                                .background(AppColors.Secondary).padding(8.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Text(timeOfDay(msg.at), fontSize = 10.sp, color = AppColors.Muted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(80.dp)) }
+            }
+        }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = AppColors.Card,
+            title = { Text("清空聊天记录？", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text("将清空全部 ${chat.size} 条聊天记录，已入账的流水不受影响。", fontSize = 13.sp, color = AppColors.Text) },
+            confirmButton = {
+                Button(
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Destructive),
+                    onClick = { store.setChat(emptyList()); openDay = null; confirmClear = false }
+                ) { Text("清空", color = Color.White) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } }
+        )
     }
 }

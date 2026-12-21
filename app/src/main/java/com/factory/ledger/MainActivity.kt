@@ -3,8 +3,6 @@ package com.factory.ledger
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -57,16 +55,12 @@ fun AppRoot(store: LedgerStore, speech: SpeechController) {
     var showLogs by remember { mutableStateOf(false) }
 
     var modelReady by remember { mutableStateOf(speech.modelManager.modelReady()) }
-
-    var downloading by remember { mutableStateOf(false) }
-    var dlPercent by remember { mutableStateOf(0) }
-    var dlMsg by remember { mutableStateOf("") }
-    var showDlDialog by remember { mutableStateOf(false) }
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val readyTick = ModelManager.readyTick.value
+    LaunchedEffect(readyTick) { modelReady = speech.modelManager.modelReady() }
 
     fun startDownload() {
-        if (downloading) {
-            showDlDialog = true
+        if (ModelManager.downloading.value) {
+            toast(ctx, "离线语音包正在后台下载，当前 ${ModelManager.percent.value}%")
             return
         }
         val manifest = speech.modelManager.readManifest()
@@ -74,24 +68,8 @@ fun AppRoot(store: LedgerStore, speech: SpeechController) {
             toast(ctx, "缺少模型清单，无法下载")
             return
         }
-        downloading = true
-        dlPercent = 0
-        dlMsg = "正在测速选择下载通道…"
-        showDlDialog = true
-        Thread {
-            val ok = speech.modelManager.downloadAndInstall(manifest) { p, msg ->
-                mainHandler.post {
-                    dlPercent = p
-                    dlMsg = msg
-                }
-            }
-            mainHandler.post {
-                downloading = false
-                modelReady = speech.modelManager.modelReady()
-                showDlDialog = false
-                toast(ctx, if (ok) "离线语音包已就绪，可断网使用语音记账" else "下载失败，请检查网络后重试")
-            }
-        }.start()
+        speech.modelManager.startDownload(manifest)
+        toast(ctx, "已开始后台下载离线语音包，可继续使用其他功能，断网会自动续传")
     }
 
     if (store.state.settings.passwordHash != null && !unlocked) {
@@ -111,6 +89,8 @@ fun AppRoot(store: LedgerStore, speech: SpeechController) {
             "/parties" -> page = "parties"
             "/accounts" -> page = "accounts"
             "/settings" -> page = "settings"
+            "/modules" -> page = "modules"
+            "/guide" -> page = "guide"
             else -> page = "voice"
         }
     }
@@ -127,7 +107,7 @@ fun AppRoot(store: LedgerStore, speech: SpeechController) {
                         store = store,
                         speech = speech,
                         onNavigate = { navigate(it) },
-                        onNeedModel = { startDownload() },
+                        onDownload = { startDownload() },
                         modelReady = modelReady
                     )
                     "ledger" -> LedgerScreen(store, ledgerTab)
@@ -137,39 +117,22 @@ fun AppRoot(store: LedgerStore, speech: SpeechController) {
                         store = store,
                         speech = speech,
                         onOpenLogs = { showLogs = true },
+                        onOpenModules = { page = "modules" },
+                        onOpenGuide = { page = "guide" },
                         onDownloadModel = { startDownload() },
                         modelReady = modelReady
                     )
+                    "modules" -> ModulesScreen(store, onBack = { page = "settings" })
+                    "guide" -> GuideScreen(onBack = { page = "settings" })
                 }
             }
-            BottomNav(page) { p ->
-                if (p == "ledger") ledgerTab = 0
-                page = p
+            if (page != "modules" && page != "guide") {
+                BottomNav(page) { p ->
+                    if (p == "ledger") ledgerTab = 0
+                    page = p
+                }
             }
         }
-    }
-
-    if (showDlDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!downloading) showDlDialog = false },
-            containerColor = AppColors.Card,
-            title = { Text(if (downloading) "正在下载离线语音包" else "下载离线语音包", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column {
-                    Text("sherpa-onnx + SenseVoice 中文离线模型（约 229MB）", fontSize = 13.sp, color = AppColors.Text)
-                    Spacer(Modifier.height(8.dp))
-                    Text(dlMsg, fontSize = 12.sp, color = AppColors.Muted)
-                    if (downloading) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("$dlPercent%", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = AppColors.Primary)
-                    }
-                }
-            },
-            confirmButton = {
-                if (downloading) TextButton(onClick = {}) { Text("后台下载中…") }
-                else TextButton(onClick = { showDlDialog = false }) { Text("关闭") }
-            }
-        )
     }
 }
 
@@ -233,9 +196,11 @@ private fun BottomNav(current: String, onSelect: (String) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(AppColors.Primary).padding(horizontal = 12.dp, vertical = 6.dp)
+                        Modifier.clip(RoundedCornerShape(50))
+                            .background(if (active) AppColors.Primary else Color(0xFFE8EFEC))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text("$icon $label", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text("$icon $label", color = if (active) Color.White else AppColors.Primary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             } else {

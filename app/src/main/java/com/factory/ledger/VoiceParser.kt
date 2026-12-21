@@ -7,11 +7,12 @@ sealed class ParseResult {
     data class Navigate(val to: String) : ParseResult()
     data class AddParty(val name: String, val type: String) : ParseResult()
     data class AddAccount(val name: String) : ParseResult()
+    data class AddModule(val name: String, val direction: String) : ParseResult()
     data class QueryParty(val name: String) : ParseResult()
     object Empty : ParseResult()
 }
 
-/** 语音语义解析：移植原版 voiceCommands 规则 */
+/** 语音语义解析：移植原版 voiceCommands 规则，并支持用户自定义的模块 / 分类 */
 object VoiceParser {
 
     private val digitMap = mapOf(
@@ -28,6 +29,7 @@ object VoiceParser {
         Regex("^(设置|备份|日志|设置备份)$") to "/settings"
     )
 
+    private val RE_ADD_MODULE = Regex("(?:新增|添加|加一个|加个|建立|创建)\\s*(?:一个|个)?\\s*模块\\s*(.+)$")
     private val RE_ADD_ACCOUNT = Regex("(?:新增|添加|加一个|加个|建立)\\s*账户\\s*([^\\s，,。.]+)")
     private val RE_ADD_PARTY = Regex("(?:新增|添加|加一个|加个|建立|登记|录入)\\s*(?:一个|个)?\\s*(客户|店铺|供应商|供货商|借款方|欠款方|收款方)?\\s*([^\\s，,。.]+)")
     private val RE_QUERY = Regex("(?:查|查看|看|找|对账)\\s*([^\\s的，,。.]+?)(?:的账|的流水|的往来|的欠款|的借款)?[。.]*$")
@@ -69,14 +71,39 @@ object VoiceParser {
         else -> "OUT"
     }
 
-    private fun moduleOf(text: String, dir: String): String = when {
-        dir == "TRANSFER" -> "m-transfer"
-        dir == "IN" -> "m-receive"
-        Regex("进货|店铺|采购货|货品|供货商|供应商").containsMatchIn(text) -> "m-purchase"
-        else -> "m-payment"
+    /** 模块匹配：分类名命中 → 模块名命中 → 内置关键词 → 该方向第一个模块 */
+    private fun moduleOf(
+        text: String, dir: String,
+        modules: List<ModuleDef>, categories: List<CategoryDef>
+    ): String {
+        val dirModules = modules.filter { it.direction == dir }.ifEmpty { modules.filter { it.direction != "TRANSFER" && dir != "TRANSFER" } }
+        if (dirModules.isEmpty()) return modules.firstOrNull()?.id ?: "m-payment"
+        // 1. 分类名直接命中（分类属于该方向的模块）
+        categories.filter { c -> c.name.length >= 2 && text.contains(c.name) && dirModules.any { it.id == c.moduleId } }
+            .maxByOrNull { it.name.length }?.let { return it.moduleId }
+        // 2. 模块名称完整命中
+        dirModules.firstOrNull { it.name.length >= 2 && text.contains(it.name) }?.let { return it.id }
+        // 3. 模块名称去掉通用词后的关键词命中
+        val generic = listOf("资金", "模块", "日常", "支付", "费用", "款项", "收入", "支出", "转账", "提现", "专用", "的")
+        for (m in dirModules) {
+            val key = generic.fold(m.name) { acc, g -> acc.replace(g, "") }
+            if (key.length >= 2 && text.contains(key)) return m.id
+        }
+        // 4. 内置语义兜底
+        if (dir == "TRANSFER") return dirModules.first().id
+        if (dir == "IN") return dirModules.firstOrNull { it.id == "m-receive" }?.id ?: dirModules.first().id
+        if (Regex("进货|店铺|采购货|货品|供货商|供应商|采购").containsMatchIn(text)) {
+            return dirModules.firstOrNull { it.id == "m-purchase" }?.id ?: dirModules.first().id
+        }
+        return dirModules.firstOrNull { it.id == "m-payment" }?.id ?: dirModules.first().id
     }
 
-    private fun categoryOf(text: String, moduleId: String): String {
+    private fun categoryOf(text: String, moduleId: String, categories: List<CategoryDef>): String {
+        val list = categories.filter { it.moduleId == moduleId }
+        // 分类名称直接命中（取最长匹配，避免"水电费"被"水费"抢走）
+        list.filter { it.name.isNotEmpty() && text.contains(it.name) }
+            .maxByOrNull { it.name.length }?.let { return it.id }
+        // 内置关键词兜底
         val rules = listOf(
             "c-water" to listOf("水费", "自来水"),
             "c-electric" to listOf("电费", "充电"),
@@ -87,8 +114,7 @@ object VoiceParser {
             "c-util" to listOf("水电", "燃气", "煤气", "物业", "杂费", "租金", "房租")
         )
         for ((id, keys) in rules) {
-            val def = Defs.CATEGORIES.firstOrNull { it.id == id } ?: continue
-            if (def.moduleId != moduleId) continue
+            if (list.none { it.id == id }) continue
             if (keys.any { text.contains(it) }) return id
         }
         return ""
@@ -151,11 +177,34 @@ object VoiceParser {
     private fun formatAmount(v: Double): String =
         if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
 
-    fun parse(raw: String, accounts: List<Account>, parties: List<Party>, today: String): ParseResult {
+    fun parse(
+        raw: String,
+        accounts: List<Account>,
+        parties: List<Party>,
+        today: String,
+        modules: List<ModuleDef> = Defs.MODULES,
+        categories: List<CategoryDef> = Defs.CATEGORIES
+    ): ParseResult {
         val r = raw.trim()
         if (r.isEmpty()) return ParseResult.Empty
 
         NAV.firstOrNull { it.first.matches(r) }?.let { return ParseResult.Navigate(it.second) }
+
+        // 新增模块：如「新增模块 包装材料 支出」「新增模块 水电费收入 收入」
+        RE_ADD_MODULE.find(r)?.let { m ->
+            var rest = m.groupValues[1].trim()
+            var dir = ""
+            for ((k, v) in listOf("收入" to "IN", "支出" to "OUT", "转账" to "TRANSFER")) {
+                if (rest.endsWith(k)) {
+                    dir = v
+                    rest = rest.removeSuffix(k).trim()
+                    break
+                }
+            }
+            if (dir.isEmpty()) dir = directionOf(rest).let { if (it == "IN") "IN" else if (Regex("转账|提现").containsMatchIn(rest)) "TRANSFER" else "OUT" }
+            val n = rest.replace(Regex("[^\\u4e00-\\u9fa5A-Za-z0-9]"), "").take(10)
+            if (n.isNotEmpty()) return ParseResult.AddModule(n, dir)
+        }
 
         RE_ADD_ACCOUNT.find(r)?.let { m ->
             val n = cleanName(m.groupValues[1])
@@ -187,8 +236,8 @@ object VoiceParser {
             val before = dirs.filter { it.first < idx }
             val dir = (before.lastOrNull() ?: dirs.firstOrNull())?.second ?: "OUT"
 
-            val moduleId = moduleOf(text, dir)
-            val categoryId = categoryOf(text, moduleId)
+            val moduleId = moduleOf(text, dir, modules, categories)
+            val categoryId = categoryOf(text, moduleId, categories)
             val account = accounts.firstOrNull { text.contains(it.name) }
             val party = extractParty(text, accounts, parties)
 

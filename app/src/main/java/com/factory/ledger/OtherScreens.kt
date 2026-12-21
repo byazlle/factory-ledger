@@ -2,6 +2,7 @@ package com.factory.ledger
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,14 +33,16 @@ fun PartiesScreen(store: LedgerStore) {
     var showForm by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Party?>(null) }
     var viewParty by remember { mutableStateOf<Party?>(null) }
+    var filter by remember { mutableStateOf("ALL") }
 
-    val parties = store.state.parties
-    val totalRecv = parties.sumOf { store.partyReceivable(it) }
-    val totalPay = parties.sumOf { store.partyPayable(it) }
+    val all = store.state.parties
+    val parties = all.filter { filter == "ALL" || it.partyType == filter }
+    val totalRecv = all.sumOf { store.partyReceivable(it) }
+    val totalPay = all.sumOf { store.partyPayable(it) }
 
     Column(Modifier.fillMaxSize().background(AppColors.Bg).padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("往来台账", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("往来", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = { editing = null; showForm = true },
@@ -48,17 +51,42 @@ fun PartiesScreen(store: LedgerStore) {
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)
             ) { Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp)); Text(" 添加对象", fontSize = 13.sp) }
         }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppCard(Modifier.weight(1f), padding = 12.dp) {
-                Text("应收合计（客户欠我方）", fontSize = 11.sp, color = AppColors.Muted)
-                Text("¥ ${moneyC(totalRecv)}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Success)
+                Text("应收合计", fontSize = 11.sp, color = AppColors.Muted)
+                Text("客户欠我方", fontSize = 10.sp, color = AppColors.Muted)
+                Spacer(Modifier.height(2.dp))
+                Text("¥ ${moneyC(totalRecv)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Success)
             }
             AppCard(Modifier.weight(1f), padding = 12.dp) {
-                Text("应付合计（我方欠店铺）", fontSize = 11.sp, color = AppColors.Muted)
-                Text("¥ ${moneyC(totalPay)}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Destructive)
+                Text("应付合计", fontSize = 11.sp, color = AppColors.Muted)
+                Text("我方欠店铺", fontSize = 10.sp, color = AppColors.Muted)
+                Spacer(Modifier.height(2.dp))
+                Text("¥ ${moneyC(totalPay)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Destructive)
             }
         }
         Spacer(Modifier.height(8.dp))
+        AppCard(padding = 10.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("净往来（应收 − 应付）", fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.weight(1f))
+                val net = totalRecv - totalPay
+                Text(
+                    (if (net >= 0) "应收 ¥ " else "应付 ¥ ") + moneyC(kotlin.math.abs(net)),
+                    fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    color = if (net >= 0) AppColors.Success else AppColors.Destructive
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChoiceChip("全部", filter == "ALL") { filter = "ALL" }
+            ChoiceChip("客户（应收）", filter == "客户") { filter = "客户" }
+            ChoiceChip("店铺（应付）", filter == "店铺") { filter = "店铺" }
+        }
+        Spacer(Modifier.height(8.dp))
+
         if (parties.isEmpty()) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text("暂无往来对象，点右上角「添加对象」", fontSize = 13.sp, color = AppColors.Muted)
@@ -66,6 +94,7 @@ fun PartiesScreen(store: LedgerStore) {
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(parties, key = { it.id }) { p ->
+                    val bal = store.partyBalance(p)
                     AppCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(p.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
@@ -76,28 +105,50 @@ fun PartiesScreen(store: LedgerStore) {
                             IconButton(onClick = { editing = p; showForm = true }, modifier = Modifier.size(30.dp)) {
                                 Icon(Icons.Default.Edit, "编辑", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                             }
-                            IconButton(onClick = { store.deleteParty(p.id); toast(ctx, "对象已删除") }, modifier = Modifier.size(30.dp)) {
+                            IconButton(onClick = {
+                                if (store.state.txns.any { it.partyId == p.id && !it.isDeleted }) {
+                                    toast(ctx, "该对象有往来流水，不能删除，可编辑改为「停用」")
+                                } else {
+                                    store.deleteParty(p.id); toast(ctx, "对象已删除")
+                                }
+                            }, modifier = Modifier.size(30.dp)) {
                                 Icon(Icons.Default.Delete, "删除", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                             }
                         }
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Column {
-                                Text("应收余额", fontSize = 11.sp, color = AppColors.Muted)
-                                Text("¥ ${money(store.partyReceivable(p))}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Success)
-                            }
-                            Column {
-                                Text("应付余额", fontSize = 11.sp, color = AppColors.Muted)
-                                Text("¥ ${money(store.partyPayable(p))}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Destructive)
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            if (p.partyType == "客户") {
+                                Column {
+                                    Text("应收余额（客户欠我方）", fontSize = 11.sp, color = AppColors.Muted)
+                                    Text("¥ ${money(bal.receivable)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Success)
+                                }
+                                if (bal.payable > 0.005) Column {
+                                    Text("预收（我方欠客户）", fontSize = 11.sp, color = AppColors.Muted)
+                                    Text("¥ ${money(bal.payable)}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Destructive)
+                                }
+                            } else {
+                                Column {
+                                    Text("应付余额（我方欠店铺）", fontSize = 11.sp, color = AppColors.Muted)
+                                    Text("¥ ${money(bal.payable)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Destructive)
+                                }
+                                if (bal.receivable > 0.005) Column {
+                                    Text("预付/应收（店铺欠我方）", fontSize = 11.sp, color = AppColors.Muted)
+                                    Text("¥ ${money(bal.receivable)}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Success)
+                                }
                             }
                         }
-                        if (p.remark.isNotBlank()) Text(p.remark, fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(top = 6.dp))
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "期初 ¥${money(bal.initial)} · 已收 ¥${money(bal.inSum)} · 已付 ¥${money(bal.outSum)}",
+                            fontSize = 11.sp, color = AppColors.Muted
+                        )
+                        if (p.remark.isNotBlank()) Text(p.remark, fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(top = 4.dp))
                         val related = store.state.txns.count { !it.isDeleted && it.partyId == p.id }
                         OutlinedButton(
                             onClick = { viewParty = p }, shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.padding(top = 6.dp)
-                        ) { Text("查看往来流水（$related）", fontSize = 12.sp) }
+                        ) { Text("查看往来明细（$related）", fontSize = 12.sp) }
                     }
                 }
                 item { Spacer(Modifier.height(80.dp)) }
@@ -110,19 +161,34 @@ fun PartiesScreen(store: LedgerStore) {
     }
     val vp = viewParty
     if (vp != null) {
+        val bal = store.partyBalance(vp)
         val related = store.state.txns.filter { !it.isDeleted && it.partyId == vp.id }.sortedByDescending { it.txnDate }
         AlertDialog(
             onDismissRequest = { viewParty = null },
             containerColor = AppColors.Card,
-            title = { Text("${vp.name} 的往来流水", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+            title = { Text("${vp.name} · 往来明细", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (related.isEmpty()) Text("暂无关联流水。", fontSize = 13.sp, color = AppColors.Muted)
+                    Text(
+                        if (vp.partyType == "店铺")
+                            "我方欠店铺：应付 ¥${money(bal.payable)}" + (if (bal.receivable > 0.005) "；店铺欠我方 ¥${money(bal.receivable)}" else "")
+                        else
+                            "客户欠我方：应收 ¥${money(bal.receivable)}" + (if (bal.payable > 0.005) "；我方欠客户（预收）¥${money(bal.payable)}" else ""),
+                        fontSize = 13.sp, fontWeight = FontWeight.Medium, color = AppColors.Text
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "期初 ¥${money(bal.initial)} · 收到对方 ¥${money(bal.inSum)} · 付给对方 ¥${money(bal.outSum)}",
+                        fontSize = 11.sp, color = AppColors.Muted
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("关联流水（${related.size}）", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                    if (related.isEmpty()) Text("暂无关联流水。在记一笔或语音草稿里选择「往来对象」即可挂到该对象名下。", fontSize = 12.sp, color = AppColors.Muted, modifier = Modifier.padding(top = 4.dp))
                     for (t in related) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                             DirPill(t.direction)
                             Spacer(Modifier.width(6.dp))
-                            Text("${t.txnDate}  ${t.remark.ifBlank { Defs.moduleName(t.moduleId) }}", fontSize = 12.sp, modifier = Modifier.weight(1f), color = AppColors.Text)
+                            Text("${t.txnDate}  ${t.remark.ifBlank { store.moduleName(t.moduleId) }}", fontSize = 12.sp, modifier = Modifier.weight(1f), color = AppColors.Text)
                             Text("¥${money(t.amount)}", fontSize = 12.sp, color = AppColors.Text)
                         }
                     }
@@ -151,8 +217,13 @@ private fun PartyFormDialog(store: LedgerStore, editing: Party?, onDismiss: () -
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppField("对象名称", name, { name = it })
                 Segment(listOf("客户" to "客户（应收）", "店铺" to "店铺（应付）"), type, { type = it })
-                if (type == "客户") AppField("期初应收", initRecv, { initRecv = it })
-                else AppField("期初应付", initPay, { initPay = it })
+                if (type == "客户") {
+                    AppField("期初应收（客户已欠我方的钱）", initRecv, { initRecv = it })
+                    Text("客户后续回款（记收入并挂该客户）会冲减应收余额。", fontSize = 11.sp, color = AppColors.Muted)
+                } else {
+                    AppField("期初应付（我方已欠店铺的钱）", initPay, { initPay = it })
+                    Text("我方后续付款（记支出并挂该店铺）会冲减应付余额。", fontSize = 11.sp, color = AppColors.Muted)
+                }
                 AppField("备注", remark, { remark = it })
                 Segment(listOf("启用" to "启用", "停用" to "停用"), status, { status = it })
                 if (error.isNotEmpty()) Text(error, color = AppColors.Destructive, fontSize = 12.sp)
@@ -215,7 +286,10 @@ fun AccountsScreen(store: LedgerStore) {
                         IconButton(onClick = { editing = a; showForm = true }, modifier = Modifier.size(30.dp)) {
                             Icon(Icons.Default.Edit, "编辑", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                         }
-                        IconButton(onClick = { store.deleteAccount(a.id); toast(ctx, "账户已删除") }, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = {
+                            if (store.state.txns.any { !it.isDeleted && it.accountId == a.id }) toast(ctx, "该账户已有流水，不能删除")
+                            else { store.deleteAccount(a.id); toast(ctx, "账户已删除") }
+                        }, modifier = Modifier.size(30.dp)) {
                             Icon(Icons.Default.Delete, "删除", tint = AppColors.Muted, modifier = Modifier.size(16.dp))
                         }
                     }
@@ -293,6 +367,8 @@ fun SettingsScreen(
     store: LedgerStore,
     speech: SpeechController,
     onOpenLogs: () -> Unit,
+    onOpenModules: () -> Unit,
+    onOpenGuide: () -> Unit,
     onDownloadModel: () -> Unit,
     modelReady: Boolean
 ) {
@@ -319,10 +395,106 @@ fun SettingsScreen(
     }
 
     val hasPwd = store.state.settings.passwordHash != null
+    val engine = store.speechEngine()
+    val downloading = ModelManager.downloading.value
+    val percent = ModelManager.percent.value
+    val dlStatus = ModelManager.status.value
 
     Column(Modifier.fillMaxSize().background(AppColors.Bg).padding(horizontal = 12.dp).verticalScroll(rememberScrollState())) {
-        Text("设置与数据维护", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text, modifier = Modifier.padding(vertical = 10.dp))
+        Text("设置", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text, modifier = Modifier.padding(vertical = 10.dp))
 
+        // 语音识别
+        AppCard {
+            Text("语音识别", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+            Spacer(Modifier.height(4.dp))
+            Text("选择使用哪个语音引擎记账", fontSize = 12.sp, color = AppColors.Muted)
+            Spacer(Modifier.height(8.dp))
+            Segment(
+                listOf("auto" to "自动", "offline" to "离线语音", "system" to "系统语音"),
+                engine,
+                {
+                    store.setSpeechEngine(it)
+                    if (it == "offline" && !modelReady) {
+                        toast(ctx, "离线语音包未下载，已开始后台下载")
+                        onDownloadModel()
+                    }
+                }
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                when (engine) {
+                    "offline" -> "当前：离线语音包（SenseVoice，本地离线，不联网）"
+                    "system" -> "当前：系统语音（手机自带识别，部分机型需联网）"
+                    else -> "当前：自动（离线语音包已安装就用离线，否则用系统语音）"
+                },
+                fontSize = 12.sp, color = AppColors.Text
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(AppColors.Border))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (modelReady) "离线语音包：已安装（约 229MB）" else "离线语音包：未安装（约 229MB）", fontSize = 13.sp, color = AppColors.Text, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (downloading) dlStatus else "后台下载、不弹窗；断网/退出后再次下载会从已下进度续传。",
+                        fontSize = 11.sp, color = AppColors.Muted
+                    )
+                }
+            }
+            if (downloading) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = percent / 100f,
+                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                    color = AppColors.Primary,
+                    trackColor = AppColors.Secondary
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$percent%", fontSize = 12.sp, color = AppColors.Primary, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { speech.modelManager.cancelDownload() }, shape = RoundedCornerShape(10.dp)) {
+                        Text("暂停下载", fontSize = 12.sp)
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onDownloadModel() },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)
+                    ) { Text(if (modelReady) "重新下载语音包" else "后台下载 / 继续下载", fontSize = 13.sp) }
+                    if (modelReady) {
+                        OutlinedButton(
+                            onClick = {
+                                speech.modelManager.deleteModel()
+                                toast(ctx, "离线语音包已删除")
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) { Text("删除语音包", fontSize = 13.sp) }
+                    }
+                }
+                if (dlStatus.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(dlStatus, fontSize = 11.sp, color = AppColors.Muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // 模块与分类
+        AppCard(modifier = Modifier.clickable { onOpenModules() }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("模块与分类管理", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                    Text("自定义模块名称、所属方向（收入/支出/转账）和分类；语音识别会自动匹配", fontSize = 12.sp, color = AppColors.Muted)
+                }
+                Text("进入 →", fontSize = 13.sp, color = AppColors.Primary)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // 访问口令
         AppCard {
             Text("访问口令", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
             Spacer(Modifier.height(4.dp))
@@ -339,10 +511,11 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(10.dp))
 
+        // 备份
         AppCard {
             Text("数据备份与恢复", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
             Spacer(Modifier.height(4.dp))
-            Text("当前：账户 ${store.state.accounts.size} · 流水 ${store.state.txns.size} · 往来 ${store.state.parties.size} · 附件 ${store.state.attachments.size}", fontSize = 12.sp, color = AppColors.Muted)
+            Text("当前：账户 ${store.state.accounts.size} · 流水 ${store.state.txns.size} · 往来 ${store.state.parties.size} · 模块 ${store.state.modules.size} · 附件 ${store.state.attachments.size}", fontSize = 12.sp, color = AppColors.Muted)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { backupText = store.exportBackupJson(); exportLauncher.launch("台账备份-${store.today()}.json") }, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)) { Text("导出备份包", fontSize = 13.sp) }
@@ -351,20 +524,15 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(10.dp))
 
-        AppCard {
-            Text("语音识别（双模式）", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (modelReady) "离线语音包：已就绪（sherpa-onnx + SenseVoice）"
-                else "离线语音包：未下载\n未下载时将使用手机系统语音识别；系统不可用时再提示下载离线语音包。",
-                fontSize = 12.sp, color = AppColors.Muted
-            )
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = onDownloadModel, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)) {
-                Text(if (modelReady) "重新下载离线语音包（约 229MB）" else "下载离线语音包（约 229MB）", fontSize = 13.sp)
+        // 使用说明
+        AppCard(modifier = Modifier.clickable { onOpenGuide() }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("使用说明 · 往来是什么", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+                    Text("应收/应付怎么算、各页面功能、语音指令示例", fontSize = 12.sp, color = AppColors.Muted)
+                }
+                Text("查看 →", fontSize = 13.sp, color = AppColors.Primary)
             }
-            Spacer(Modifier.height(4.dp))
-            Text("下载时自动测速选择可用镜像并校验文件完整性。", fontSize = 11.sp, color = AppColors.Muted)
         }
         Spacer(Modifier.height(10.dp))
 
@@ -378,7 +546,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text("厂区收支台账 · 手机端 v2.0.0", fontSize = 11.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 80.dp))
+        Text("厂区收支台账 · 手机端 v2.1.0", fontSize = 11.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 80.dp))
     }
 
     val mode = showPwdDialog

@@ -62,9 +62,20 @@ data class LogEntry(
     val operatedAt: String = ""
 )
 
-data class ChatMsg(val id: String = "", val role: String = "user", val text: String = "", val at: Long = 0L)
+data class ChatMsg(
+    val id: String = "",
+    val role: String = "user",
+    val text: String = "",
+    val at: Long = 0L,
+    /** 这条消息的详情（识别出的流水明细 / 入账结果），点消息可展开查看 */
+    val detail: String? = null
+)
 
-data class AppSettings(val passwordHash: String? = null)
+data class AppSettings(
+    val passwordHash: String? = null,
+    /** 语音识别引擎偏好：auto（自动）/ offline（离线语音包）/ system（系统语音） */
+    val speechEngine: String? = "auto"
+)
 
 data class DraftItem(
     val id: String = "",
@@ -86,14 +97,31 @@ data class AppState(
     val attachments: List<Attachment> = emptyList(),
     val logs: List<LogEntry> = emptyList(),
     val settings: AppSettings = AppSettings(),
-    val chat: List<ChatMsg> = emptyList()
+    val chat: List<ChatMsg> = emptyList(),
+    /** 未入账草稿，持久化保存，退出再进仍在 */
+    val drafts: List<DraftItem> = emptyList(),
+    /** 资金模块，可自定义 */
+    val modules: List<ModuleDef> = Defs.MODULES,
+    /** 模块下的分类，可自定义 */
+    val categories: List<CategoryDef> = Defs.CATEGORIES
 )
 
-data class ModuleDef(val id: String, val name: String, val direction: String, val desc: String)
-data class CategoryDef(val id: String, val name: String, val moduleId: String, val direction: String)
+data class ModuleDef(val id: String, val name: String, val direction: String, val desc: String = "")
+data class CategoryDef(val id: String, val name: String, val moduleId: String, val direction: String = "OUT")
+
+/** 某个往来对象的往来余额汇总 */
+data class PartyBalance(
+    val receivable: Double,   // 应收：对方（客户）欠我方
+    val payable: Double,      // 应付：我方欠对方（店铺）
+    val net: Double,          // 正数=应收，负数=应付
+    val initial: Double,      // 期初（客户取期初应收，店铺取期初应付）
+    val inSum: Double,        // 收到对方的钱合计
+    val outSum: Double        // 付给对方的钱合计
+)
 
 object Defs {
     val ACCOUNT_TYPES = listOf("银行卡", "微信", "支付宝", "现金")
+    val DIRECTIONS = listOf("IN" to "收入", "OUT" to "支出", "TRANSFER" to "转账")
     val MODULES = listOf(
         ModuleDef("m-payment", "日常厂区支付", "OUT", "厂区日常开销、零星采购、杂项支付"),
         ModuleDef("m-receive", "客户转入货款", "IN", "客户支付的货款、回款"),

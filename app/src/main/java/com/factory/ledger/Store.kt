@@ -24,6 +24,22 @@ class LedgerStore(private val context: Context) {
     var state by mutableStateOf(load())
         private set
 
+    private fun normalize(s: AppState): AppState {
+        var st = s
+        if (st.accounts == null) st = st.copy(accounts = emptyList())
+        if (st.parties == null) st = st.copy(parties = emptyList())
+        if (st.txns == null) st = st.copy(txns = emptyList())
+        if (st.attachments == null) st = st.copy(attachments = emptyList())
+        if (st.logs == null) st = st.copy(logs = emptyList())
+        if (st.chat == null) st = st.copy(chat = emptyList())
+        if (st.drafts == null) st = st.copy(drafts = emptyList())
+        if (st.modules.isNullOrEmpty()) st = st.copy(modules = Defs.MODULES)
+        if (st.categories.isNullOrEmpty()) st = st.copy(categories = Defs.CATEGORIES)
+        if (st.settings == null) st = st.copy(settings = AppSettings())
+        if (st.accounts.isEmpty() && st.txns.isEmpty()) st = st.copy(accounts = Defs.defaultAccounts())
+        return st
+    }
+
     private fun load(): AppState {
         val loaded = try {
             if (file.exists()) gson.fromJson(file.readText(), AppState::class.java) else null
@@ -31,7 +47,7 @@ class LedgerStore(private val context: Context) {
             null
         }
         if (loaded == null) return AppState(accounts = Defs.defaultAccounts())
-        return if (loaded.accounts.isEmpty() && loaded.txns.isEmpty()) loaded.copy(accounts = Defs.defaultAccounts()) else loaded
+        return normalize(loaded)
     }
 
     private fun save() {
@@ -76,6 +92,71 @@ class LedgerStore(private val context: Context) {
 
     fun deleteParty(id: String) {
         update { s -> s.copy(parties = s.parties.filterNot { it.id == id }) }
+    }
+
+    // ---------- 模块 / 分类（可自定义） ----------
+    fun moduleName(id: String): String =
+        state.modules.firstOrNull { it.id == id }?.name
+            ?: Defs.MODULES.firstOrNull { it.id == id }?.name
+            ?: id.ifEmpty { "未分类" }
+
+    fun moduleDirection(id: String): String =
+        state.modules.firstOrNull { it.id == id }?.direction
+            ?: Defs.MODULES.firstOrNull { it.id == id }?.direction
+            ?: "OUT"
+
+    fun categoryName(id: String): String =
+        state.categories.firstOrNull { it.id == id }?.name
+            ?: Defs.CATEGORIES.firstOrNull { it.id == id }?.name
+            ?: ""
+
+    fun moduleCategories(moduleId: String): List<CategoryDef> =
+        state.categories.filter { it.moduleId == moduleId }
+
+    fun transferModuleId(): String =
+        state.modules.firstOrNull { it.direction == "TRANSFER" }?.id
+            ?: Defs.MODULES.firstOrNull { it.direction == "TRANSFER" }?.id
+            ?: "m-transfer"
+
+    fun defaultModuleFor(direction: String): String =
+        state.modules.firstOrNull { it.direction == direction }?.id
+            ?: transferModuleId()
+
+    /** 保存模块（moduleId 为空表示新增）及其分类；分类 id 为空表示新增分类 */
+    fun saveModule(moduleId: String?, name: String, direction: String, cats: List<Pair<String, String>>): String {
+        val id = moduleId ?: ("m-" + uid().take(8))
+        update { s ->
+            val exists = s.modules.any { it.id == id }
+            val newMods = if (exists) s.modules.map {
+                if (it.id == id) it.copy(name = name.trim(), direction = direction) else it
+            } else s.modules + ModuleDef(id, name.trim(), direction, "")
+            val keptForMod = mutableListOf<CategoryDef>()
+            cats.forEach { (cid, cname) ->
+                if (cname.isNotBlank()) {
+                    val newId = if (cid.isNotEmpty()) cid else "c-" + uid().take(8)
+                    keptForMod.add(CategoryDef(newId, cname.trim(), id, direction))
+                }
+            }
+            val keptIds = keptForMod.map { it.id }.toSet()
+            val removedIds = s.categories.filter { it.moduleId == id && it.id !in keptIds }.map { it.id }.toSet()
+            val newCats = s.categories.filter { it.moduleId != id } + keptForMod
+            val newTxns = if (removedIds.isEmpty()) s.txns
+            else s.txns.map { if (it.categoryId in removedIds) it.copy(categoryId = "") else it }
+            s.copy(modules = newMods, categories = newCats, txns = newTxns)
+        }
+        return id
+    }
+
+    /** 删除模块；若已有流水引用该模块则不允许删除 */
+    fun deleteModule(id: String): Boolean {
+        if (state.txns.any { it.moduleId == id }) return false
+        update { s ->
+            s.copy(
+                modules = s.modules.filterNot { it.id == id },
+                categories = s.categories.filterNot { it.moduleId == id }
+            )
+        }
+        return true
     }
 
     // ---------- 流水 ----------
@@ -184,14 +265,30 @@ class LedgerStore(private val context: Context) {
         update { s -> s.copy(attachments = s.attachments.filterNot { it.id == id }) }
     }
 
-    // ---------- 聊天记录 / 设置 ----------
+    // ---------- 聊天记录 / 草稿 / 设置 ----------
     fun setChat(list: List<ChatMsg>) {
-        update { it.copy(chat = list.takeLast(200)) }
+        update { it.copy(chat = list.takeLast(500)) }
+    }
+
+    fun appendChat(role: String, text: String, detail: String? = null) {
+        update { s ->
+            s.copy(chat = (s.chat + ChatMsg(uid(), role, text, System.currentTimeMillis(), detail)).takeLast(500))
+        }
+    }
+
+    fun setDrafts(list: List<DraftItem>) {
+        update { it.copy(drafts = list) }
     }
 
     fun setPassword(hash: String?) {
         update { it.copy(settings = it.settings.copy(passwordHash = hash)) }
     }
+
+    fun setSpeechEngine(engine: String) {
+        update { it.copy(settings = it.settings.copy(speechEngine = engine)) }
+    }
+
+    fun speechEngine(): String = state.settings.speechEngine ?: "auto"
 
     // ---------- 计算 ----------
     fun accountBalance(acc: Account): Double {
@@ -203,11 +300,28 @@ class LedgerStore(private val context: Context) {
         return b
     }
 
-    fun partyReceivable(p: Party): Double =
-        p.initialReceivable - state.txns.filter { !it.isDeleted && it.partyId == p.id && it.direction == "IN" }.sumOf { it.amount }
+    /**
+     * 往来余额（单边净额模型）：
+     * - 客户（对方欠我方）：净额 = 期初应收 + 付给客户的钱(OUT，视为垫付/借出) - 收到客户的钱(IN，回款)
+     * - 店铺（我方欠对方）：净额 = 付给店铺的钱(OUT，还款/预付) + 店铺退给我方的钱(IN，冲减欠款) - 期初应付
+     * 净额 > 0 为应收（对方欠我方），< 0 为应付（我方欠对方）
+     */
+    fun partyBalance(p: Party): PartyBalance {
+        val list = state.txns.filter { !it.isDeleted && it.partyId == p.id }
+        val inSum = list.filter { it.direction == "IN" }.sumOf { it.amount }
+        val outSum = list.filter { it.direction == "OUT" }.sumOf { it.amount }
+        val initial = if (p.partyType == "店铺") p.initialPayable else p.initialReceivable
+        val net = if (p.partyType == "店铺") outSum + inSum - initial
+        else initial + outSum - inSum
+        return PartyBalance(
+            receivable = if (net > 0) net else 0.0,
+            payable = if (net < 0) -net else 0.0,
+            net = net, initial = initial, inSum = inSum, outSum = outSum
+        )
+    }
 
-    fun partyPayable(p: Party): Double =
-        p.initialPayable - state.txns.filter { !it.isDeleted && it.partyId == p.id && it.direction == "OUT" }.sumOf { it.amount }
+    fun partyReceivable(p: Party): Double = partyBalance(p).receivable
+    fun partyPayable(p: Party): Double = partyBalance(p).payable
 
     fun accountName(id: String): String = state.accounts.firstOrNull { it.id == id }?.name ?: ""
 
@@ -241,11 +355,12 @@ class LedgerStore(private val context: Context) {
                 }
                 a.copy(localPath = out.absolutePath)
             }
-            val finalState = st.copy(
+            var finalState = st.copy(
                 accounts = if (st.accounts.isEmpty()) Defs.defaultAccounts() else st.accounts,
                 attachments = newAtts,
-                logs = listOf(LogEntry(uid(), "", "IMPORT", null, "{\"restored\":true}", "本人", now())) + st.logs
+                logs = listOf(LogEntry(uid(), "", "IMPORT", null, "{\"restored\":true}", "本人", now())) + (st.logs ?: emptyList())
             )
+            finalState = normalize(finalState)
             state = finalState
             save()
             true

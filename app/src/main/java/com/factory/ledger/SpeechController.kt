@@ -10,9 +10,10 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
 /**
- * 语音识别控制器：双模式兼容
- * - 离线模型已下载 → sherpa-onnx + SenseVoice（本地离线、推荐）
- * - 未下载离线模型 → 若系统语音识别可用则用系统语音，否则提示下载离线语音包
+ * 语音识别控制器：双引擎可切换
+ * - 语音引擎偏好由设置决定：auto（离线可用就离线，否则系统）/ offline（离线语音包）/ system（系统语音）
+ * - 离线：sherpa-onnx + SenseVoice（本地离线、不联网）
+ * - 系统：Android SpeechRecognizer（手机自带，部分机型需联网）
  */
 class SpeechController(private val context: Context) {
 
@@ -33,22 +34,28 @@ class SpeechController(private val context: Context) {
     fun systemAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
     fun isRunning(): Boolean = running
 
-    /** 启动一次识别。返回本次使用的模式："offline" / "system" / "need_model" */
-    fun start(): String {
+    /**
+     * 启动一次识别，enginePref 取自设置。
+     * 返回本次使用模式："offline" / "system" / "need_model" / "system_unavailable"
+     */
+    fun start(enginePref: String = "auto"): String {
         if (running) return mode
-        if (offline.modelFilesExist()) {
+        val wantOffline = enginePref != "system"
+        val wantSystem = enginePref != "offline"
+        if (wantOffline && offline.modelFilesExist()) {
             mode = "offline"
             running = true
             Thread { offline.tryInit() }.start()
             recorder.start()
             return "offline"
         }
-        if (systemAvailable()) {
+        if (wantSystem && systemAvailable()) {
             mode = "system"
             running = true
             startSystem()
             return "system"
         }
+        if (enginePref == "system" && !systemAvailable()) return "system_unavailable"
         return "need_model"
     }
 
@@ -125,10 +132,10 @@ class SpeechController(private val context: Context) {
                     destroySystem()
                     val msg = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听到内容，可再点一次说话或打字输入"
-                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "系统语音识别需要联网且当前不可用，可下载离线语音包"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "系统语音识别需要联网且当前不可用，可切换为离线语音包"
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "系统语音识别正忙，请稍后再试"
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "缺少麦克风权限"
-                        else -> "系统语音识别不可用，可下载离线语音包"
+                        else -> "系统语音识别不可用，可切换为离线语音包"
                     }
                     onError?.invoke(msg)
                 }
@@ -142,7 +149,7 @@ class SpeechController(private val context: Context) {
         } catch (e: Exception) {
             running = false
             destroySystem()
-            onError?.invoke("系统语音识别启动失败，可下载离线语音包")
+            onError?.invoke("系统语音识别启动失败，可切换为离线语音包")
         }
     }
 

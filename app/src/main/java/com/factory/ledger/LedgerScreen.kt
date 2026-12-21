@@ -113,7 +113,7 @@ private fun LedgerList(store: LedgerStore, onOpen: (String) -> Unit) {
     var income = 0.0
     var expense = 0.0
     list.forEach {
-        if (it.moduleId != "m-transfer") {
+        if (store.moduleDirection(it.moduleId) != "TRANSFER") {
             if (it.direction == "IN") income += it.amount
             if (it.direction == "OUT") expense += it.amount
         }
@@ -147,7 +147,7 @@ private fun LedgerList(store: LedgerStore, onOpen: (String) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ChoiceChip("全部模块", moduleFilter == "ALL") { moduleFilter = "ALL" }
-            for (m in Defs.MODULES) ChoiceChip(m.name, moduleFilter == m.id) { moduleFilter = m.id }
+            for (m in store.state.modules) ChoiceChip(m.name, moduleFilter == m.id) { moduleFilter = m.id }
         }
         Spacer(Modifier.height(6.dp))
         Row(
@@ -191,11 +191,11 @@ private fun TxnCard(store: LedgerStore, t: Txn, onClick: () -> Unit) {
             DirPill(t.direction)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(t.counterparty.ifBlank { Defs.moduleName(t.moduleId) }, fontSize = 14.sp, color = AppColors.Text, fontWeight = FontWeight.Medium)
+                Text(t.counterparty.ifBlank { store.moduleName(t.moduleId) }, fontSize = 14.sp, color = AppColors.Text, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(2.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(Defs.moduleName(t.moduleId), fontSize = 11.sp, color = AppColors.Muted)
-                    if (t.categoryId.isNotEmpty()) Text("· ${Defs.categoryName(t.categoryId)}", fontSize = 11.sp, color = AppColors.Muted)
+                    Text(store.moduleName(t.moduleId), fontSize = 11.sp, color = AppColors.Muted)
+                    if (t.categoryId.isNotEmpty()) Text("· ${store.categoryName(t.categoryId)}", fontSize = 11.sp, color = AppColors.Muted)
                     if (t.archived) Pill("已归档", AppColors.Secondary, AppColors.Muted)
                     ReconcilePill(t.reconcileStatus)
                 }
@@ -249,7 +249,14 @@ private fun TxnFormDialog(store: LedgerStore, editing: Txn?, onDismiss: () -> Un
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Segment(
                     listOf("IN" to "收入", "OUT" to "支出", "TRANSFER" to "转账"), direction,
-                    { direction = it; if (it != "TRANSFER") { if (moduleId == "m-transfer") moduleId = "m-payment" } }
+                    { newDir ->
+                        direction = newDir
+                        moduleId = store.defaultModuleFor(newDir)
+                        categoryId = ""
+                        if (newDir == "TRANSFER" && accountId == toAccountId) {
+                            toAccountId = store.state.accounts.firstOrNull { it.id != accountId }?.id ?: ""
+                        }
+                    }
                 )
                 AppField("日期（不能晚于今天）", date, { date = it })
                 AppField("金额（元）", amount, { amount = it })
@@ -259,9 +266,9 @@ private fun TxnFormDialog(store: LedgerStore, editing: Txn?, onDismiss: () -> Un
                     Picker("转入账户", store.state.accounts.firstOrNull { it.id == toAccountId }?.name ?: "请选择",
                         store.state.accounts.map { it.id to it.name }, { toAccountId = it })
                 } else {
-                    Picker("资金模块", Defs.moduleName(moduleId), Defs.MODULES.filter { it.direction != "TRANSFER" }.map { it.id to it.name }, { moduleId = it; categoryId = "" })
-                    Picker("分类", Defs.categoryName(categoryId).ifEmpty { "无分类" },
-                        listOf("" to "无分类") + Defs.CATEGORIES.filter { it.moduleId == moduleId }.map { it.id to it.name }, { categoryId = it })
+                    Picker("资金模块", store.moduleName(moduleId), store.state.modules.filter { it.direction == direction }.ifEmpty { store.state.modules.filter { it.direction != "TRANSFER" } }.map { it.id to it.name }, { moduleId = it; categoryId = "" })
+                    Picker("分类", store.categoryName(categoryId).ifEmpty { "无分类" },
+                        listOf("" to "无分类") + store.state.categories.filter { it.moduleId == moduleId }.map { it.id to it.name }, { categoryId = it })
                     Picker("资金账户", store.state.accounts.firstOrNull { it.id == accountId }?.name ?: "请选择",
                         store.state.accounts.map { it.id to it.name }, { accountId = it })
                     Picker("往来对象", store.state.parties.firstOrNull { it.id == partyId }?.name ?: "不挂往来",
@@ -290,8 +297,8 @@ private fun TxnFormDialog(store: LedgerStore, editing: Txn?, onDismiss: () -> Un
                             store.updateTxn(editing!!.copy(txnDate = date, direction = direction, amount = amt, accountId = accountId, remark = remark))
                         } else {
                             val tid = UUID.randomUUID().toString()
-                            store.addTxn(Txn(txnDate = date, direction = "OUT", amount = amt, moduleId = "m-transfer", accountId = accountId, remark = remark, source = "手动", transferId = tid))
-                            store.addTxn(Txn(txnDate = date, direction = "IN", amount = amt, moduleId = "m-transfer", accountId = toAccountId, remark = remark, source = "手动", transferId = tid))
+                            store.addTxn(Txn(txnDate = date, direction = "OUT", amount = amt, moduleId = store.transferModuleId(), accountId = accountId, remark = remark, source = "手动", transferId = tid))
+                            store.addTxn(Txn(txnDate = date, direction = "IN", amount = amt, moduleId = store.transferModuleId(), accountId = toAccountId, remark = remark, source = "手动", transferId = tid))
                         }
                     } else {
                         if (accountId.isBlank()) { error = "请选择账户"; return@Button }
@@ -346,8 +353,8 @@ private fun TxnDetailDialog(store: LedgerStore, t: Txn, onDismiss: () -> Unit, o
                     if (t.archived) Pill("已归档", AppColors.Secondary, AppColors.Muted)
                 }
                 Text("日期：${t.txnDate}", fontSize = 13.sp)
-                Text("模块：${Defs.moduleName(t.moduleId)}", fontSize = 13.sp)
-                if (t.categoryId.isNotEmpty()) Text("分类：${Defs.categoryName(t.categoryId)}", fontSize = 13.sp)
+                Text("模块：${store.moduleName(t.moduleId)}", fontSize = 13.sp)
+                if (t.categoryId.isNotEmpty()) Text("分类：${store.categoryName(t.categoryId)}", fontSize = 13.sp)
                 Text("账户：${store.accountName(t.accountId)}", fontSize = 13.sp)
                 if (t.counterparty.isNotBlank()) Text("往来对象：${t.counterparty}", fontSize = 13.sp)
                 Text("凭证号：${t.voucherNo}", fontSize = 13.sp)
@@ -471,7 +478,7 @@ private fun ReportTab(store: LedgerStore) {
     }
 
     val list = store.state.txns.filter { t ->
-        !t.isDeleted && (startDate == null || t.txnDate >= startDate) && t.moduleId != "m-transfer"
+        !t.isDeleted && (startDate == null || t.txnDate >= startDate) && store.moduleDirection(t.moduleId) != "TRANSFER"
     }
     val income = list.filter { it.direction == "IN" }.sumOf { it.amount }
     val expense = list.filter { it.direction == "OUT" }.sumOf { it.amount }
@@ -490,7 +497,7 @@ private fun ReportTab(store: LedgerStore) {
                 sb.append("日期,模块,分类,方向,账户,往来对象,凭证号,备注,金额\n")
                 for (t in list.sortedBy { it.txnDate }) {
                     sb.append(listOf(
-                        t.txnDate, Defs.moduleName(t.moduleId), Defs.categoryName(t.categoryId), dirLabel(t.direction),
+                        t.txnDate, store.moduleName(t.moduleId), store.categoryName(t.categoryId), dirLabel(t.direction),
                         store.accountName(t.accountId), t.counterparty, t.voucherNo, t.remark, money(t.amount)
                     ).joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" })
                     sb.append("\n")
@@ -520,11 +527,11 @@ private fun ReportTab(store: LedgerStore) {
         AppCard {
             Text("按资金模块", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
             Spacer(Modifier.height(6.dp))
-            for (m in Defs.MODULES) {
+            for (m in store.state.modules) {
                 val rows = list.filter { it.moduleId == m.id }
                 val mi = rows.filter { it.direction == "IN" }.sumOf { it.amount }
                 val me = rows.filter { it.direction == "OUT" }.sumOf { it.amount }
-                if (rows.isEmpty() && m.id == "m-transfer") continue
+                if (rows.isEmpty() && m.direction == "TRANSFER") continue
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(m.name, fontSize = 12.sp, modifier = Modifier.weight(1.2f), color = AppColors.Text)
                     Text(money(mi), fontSize = 12.sp, modifier = Modifier.weight(1f), color = AppColors.Success)

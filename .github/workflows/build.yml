@@ -101,9 +101,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete v2.0.0 --yes 2>/dev/null || true
-          gh release create v2.0.0 app/build/outputs/apk/release/factory-ledger.apk \
-            --title "厂区收支台账 v2.0.0 原生版" \
-            --notes "全原生 Compose 界面：语音记账/台账/报表/往来/账户/设置/日志/备份，语音包改为按需下载（GitHub Release + 镜像测速校验），系统语音与离线语音双兼容"
-          echo "APK: https://github.com/byazlle/factory-ledger-android/releases/download/v2.0.0/factory-ledger.apk"
+          gh release delete v2.1.0 --yes 2>/dev/null || true
+          gh release create v2.1.0 app/build/outputs/apk/release/factory-ledger.apk \
+            --title "厂区收支台账 v2.1.0 原生版" \
+            --notes "聊天记录按日期收纳并可看详情+草稿持久化；语音引擎可切换（自动/离线/系统），语音包后台下载不弹窗、可暂停、断点续传；模块与分类可自定义并支持语音匹配；往来应收/应付梳理；内置使用说明"
+          echo "APK: https://github.com/byazlle/factory-ledger-android/releases/download/v2.1.0/factory-ledger.apk"
           echo "Model: https://github.com/byazlle/factory-ledger-android/releases/download/model-v1/sensevoice-int8.zip"
