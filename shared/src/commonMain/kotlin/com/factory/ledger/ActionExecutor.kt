@@ -6,22 +6,6 @@ object ActionExecutor {
     fun execute(store: LedgerStore, a: PendingAction): String {
         val p = a.params
         return when (a.type) {
-            ActionTypes.ADD_PARTY -> {
-                val name = p["name"].orEmpty().trim()
-                if (name.isEmpty()) return "对象名称为空，未执行"
-                if (store.state.parties.any { it.name == name }) return "已存在同名往来对象「$name」，未重复添加"
-                val type = p["partyType"].orEmpty().ifEmpty { "客户" }
-                val initial = p["initial"].orEmpty().toDoubleOrNull() ?: 0.0
-                store.addParty(
-                    Party(
-                        name = name, partyType = type,
-                        initialReceivable = if (type == "客户") initial else 0.0,
-                        initialPayable = if (type == "店铺") initial else 0.0,
-                        remark = p["remark"].orEmpty()
-                    )
-                )
-                "已新增往来对象：$name（$type" + (if (initial > 0) "，期初 ¥${money(initial)}" else "") + "）"
-            }
             ActionTypes.ADD_ACCOUNT -> {
                 val name = p["name"].orEmpty().trim()
                 if (name.isEmpty()) return "账户名称为空，未执行"
@@ -55,14 +39,6 @@ object ActionExecutor {
                 if (existing.any { it.name == catName }) return "模块「${m.name}」下已有分类「$catName」"
                 store.saveModule(m.id, m.name, m.direction, existing.map { it.id to it.name } + ("" to catName))
                 "已为模块「${m.name}」新增分类：$catName"
-            }
-            ActionTypes.DELETE_PARTY -> {
-                val party = resolveParty(store, p)
-                if (party == null) return "未找到要删除的往来对象"
-                val used = store.state.txns.count { !it.isDeleted && it.partyId == party.id }
-                if (used > 0) return "「${party.name}」还有 $used 笔关联流水，不能删除；可到往来页编辑改为「停用」"
-                store.deleteParty(party.id)
-                "已删除往来对象：${party.name}"
             }
             ActionTypes.DELETE_ACCOUNT -> {
                 val acc = resolveAccount(store, p)
@@ -114,26 +90,9 @@ object ActionExecutor {
                 "语音引擎已切换为：$label"
             }
             ActionTypes.NAVIGATE -> "已进入「${p["label"].orEmpty().ifEmpty { navLabel(p["to"].orEmpty()) }}」"
-            ActionTypes.QUERY_PARTY -> {
-                val name = p["partyName"].orEmpty().ifEmpty { p["name"].orEmpty() }
-                val p0 = store.state.parties.firstOrNull { it.name == name }
-                if (p0 == null) "已打开往来页；未找到对象「$name」，可点「添加对象」新建"
-                else {
-                    val b = store.partyBalance(p0)
-                    "已打开往来页：${p0.name} 应收 ¥${money(b.receivable)}，应付 ¥${money(b.payable)}"
-                }
-            }
             ActionTypes.EXPORT_BACKUP -> "已准备备份数据"
             else -> "未识别的操作类型：${a.type}"
         }
-    }
-
-    private fun resolveParty(store: LedgerStore, p: Map<String, String>): Party? {
-        val id = p["partyId"].orEmpty()
-        if (id.isNotEmpty()) store.state.parties.firstOrNull { it.id == id }?.let { return it }
-        val name = p["name"].orEmpty().trim()
-        if (name.isEmpty()) return null
-        return store.state.parties.firstOrNull { it.name == name } ?: store.state.parties.firstOrNull { it.name.contains(name) || name.contains(it.name) }
     }
 
     private fun resolveAccount(store: LedgerStore, p: Map<String, String>): Account? {
@@ -161,7 +120,7 @@ object ActionExecutor {
     }
 
     fun navLabel(to: String): String = when (to) {
-        "/ledger" -> "台账"; "/reports" -> "报表"; "/parties" -> "往来"; "/accounts" -> "账户"
+        "/ledger" -> "台账"; "/reports" -> "报表"; "/accounts" -> "账户"
         "/settings" -> "设置"; "/modules" -> "模块管理"; "/guide" -> "使用说明"
         "/logs" -> "操作日志"; "/voice" -> "语音记账"; else -> to
     }

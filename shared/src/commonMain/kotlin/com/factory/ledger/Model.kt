@@ -13,18 +13,6 @@ data class Account(
 )
 
 @Serializable
-data class Party(
-    val id: String = "",
-    val name: String = "",
-    val partyType: String = "客户",
-    val initialReceivable: Double = 0.0,
-    val initialPayable: Double = 0.0,
-    val remark: String = "",
-    val status: String = "启用",
-    val createdAt: String = ""
-)
-
-@Serializable
 data class Txn(
     val id: String = "",
     val txnDate: String = "",
@@ -33,13 +21,11 @@ data class Txn(
     val moduleId: String = "m-payment",
     val categoryId: String = "",
     val accountId: String = "",
-    val partyId: String? = null,
+    /** 对方名称（自由文本，仅用于备注、搜索与报表展示，不建任何主数据） */
     val counterparty: String = "",
     val voucherNo: String = "",
     val remark: String = "",
     val source: String = "手动",
-    /** 结算方式：CASH=实收实付（动账户、计收支）；CREDIT=赊账挂往来（不动账户、只影响往来余额） */
-    val settleType: String? = "CASH",
     val transferId: String? = null,
     val reconcileStatus: String = "未对账",
     val reconcileNote: String = "",
@@ -83,12 +69,9 @@ data class PendingAction(
 
 object ActionTypes {
     const val NAVIGATE = "NAVIGATE"
-    const val QUERY_PARTY = "QUERY_PARTY"
-    const val ADD_PARTY = "ADD_PARTY"
     const val ADD_ACCOUNT = "ADD_ACCOUNT"
     const val ADD_MODULE = "ADD_MODULE"
     const val ADD_CATEGORY = "ADD_CATEGORY"
-    const val DELETE_PARTY = "DELETE_PARTY"
     const val DELETE_ACCOUNT = "DELETE_ACCOUNT"
     const val DELETE_MODULE = "DELETE_MODULE"
     const val RECONCILE_TXN = "RECONCILE_TXN"
@@ -116,6 +99,7 @@ data class AppSettings(
     val speechEngine: String? = "auto"
 )
 
+/** 待入账草稿：字段与流水一一对应，入账前可逐项修改 */
 @Serializable
 data class DraftItem(
     val id: String = "",
@@ -125,16 +109,14 @@ data class DraftItem(
     val moduleId: String = "m-payment",
     val categoryId: String = "",
     val accountId: String = "",
-    val partyName: String = "",
-    val partyType: String = "客户",
-    val remark: String = "",
-    val settleType: String? = "CASH"
+    /** 对方名称（自由文本，可选） */
+    val counterparty: String = "",
+    val remark: String = ""
 )
 
 @Serializable
 data class AppState(
     val accounts: List<Account> = emptyList(),
-    val parties: List<Party> = emptyList(),
     val txns: List<Txn> = emptyList(),
     val attachments: List<Attachment> = emptyList(),
     val logs: List<LogEntry> = emptyList(),
@@ -155,22 +137,6 @@ data class ModuleDef(val id: String, val name: String, val direction: String, va
 
 @Serializable
 data class CategoryDef(val id: String, val name: String, val moduleId: String, val direction: String = "OUT")
-
-/** 某个往来对象的往来余额汇总 */
-data class PartyBalance(
-    val receivable: Double,   // 应收：对方（客户）欠我方
-    val payable: Double,      // 应付：我方欠对方（店铺）
-    val net: Double,          // 正数=应收，负数=应付
-    val initial: Double,      // 期初（客户取期初应收，店铺取期初应付）
-    val inSum: Double,        // 实收（现金）合计
-    val outSum: Double,       // 实付（现金）合计
-    val creditIn: Double = 0.0,  // 挂账增加应收（客户欠我）
-    val creditOut: Double = 0.0  // 挂账增加应付（我欠店铺）
-)
-
-/** 统一读取结算方式，兼容旧数据 */
-fun Txn.settle(): String = settleType ?: "CASH"
-fun DraftItem.settle(): String = settleType ?: "CASH"
 
 object Defs {
     val ACCOUNT_TYPES = listOf("银行卡", "微信", "支付宝", "现金")

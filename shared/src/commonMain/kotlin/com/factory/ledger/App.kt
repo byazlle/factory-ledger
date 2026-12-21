@@ -9,7 +9,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,7 +24,6 @@ import androidx.compose.ui.unit.sp
 
 private val NAV_ITEMS: List<Triple<String, String, ImageVector>> = listOf(
     Triple("ledger", "台账", Icons.Default.List),
-    Triple("parties", "往来", Icons.Default.Person),
     Triple("voice", "语音记账", Icons.Default.AddCircle),
     Triple("accounts", "账户", Icons.Default.AccountBox),
     Triple("settings", "设置", Icons.Default.Settings)
@@ -100,7 +98,6 @@ fun AppRoot(platform: Platform) {
         when (to) {
             "/ledger" -> { ledgerTab = 0; page = "ledger" }
             "/reports" -> { ledgerTab = 1; page = "ledger" }
-            "/parties" -> page = "parties"
             "/accounts" -> page = "accounts"
             "/settings" -> page = "settings"
             "/modules" -> page = "modules"
@@ -140,7 +137,6 @@ fun AppRoot(platform: Platform) {
                 modelReady = modelReady
             )
             page == "ledger" -> LedgerScreen(store, ledgerTab)
-            page == "parties" -> PartiesScreen(store)
             page == "accounts" -> AccountsScreen(store)
             page == "settings" -> SettingsScreen(
                 store = store,

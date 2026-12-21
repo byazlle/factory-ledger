@@ -4,6 +4,8 @@ package com.factory.ledger
 sealed class ParseResult {
     data class Entries(val entries: List<DraftItem>) : ParseResult()
     data class Action(val action: PendingAction) : ParseResult()
+    /** 只是一句提示（例如赊账/欠款不计入现金流水），不产生任何账目 */
+    data class Note(val message: String) : ParseResult()
     object Empty : ParseResult()
 }
 
@@ -26,14 +28,6 @@ object VoiceParser {
     private val AMT = "(\\d+(?:\\.\\d+)?|[零一二两三四五六七八九十百千万亿]+)\\s*(?:元|块|块钱|元整)?"
     private val NAME = "([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)"
 
-    // 赊账/欠款语句规则
-    private val RE_OWE_THEM = Regex("^(?:应付|挂应付|挂账|赊购|赊账|进货赊账)?\\s*(?:我|我方|咱|公司)?\\s*(?:还|尚)?欠\\s*$NAME\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结|未结清|先欠着|挂账|赊账)?[。.]*$")
-    private val RE_AP_PREFIX = Regex("^(?:应付|挂应付|挂账)\\s*$NAME\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结)?[。.]*$")
-    private val RE_OWE_ME = Regex("^(?:应收|应收款|挂账|赊账|赊销|赊给|赊|销售给|卖给)?\\s*(?:客户|店铺)?\\s*$NAME\\s*(?:还欠我|欠我|欠我方|还欠|尚欠|欠着|欠款|欠)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收款|未结|未结清|没结|没给|未付|先欠着|挂账|赊账)?[。.]*$")
-    private val RE_AR_PREFIX = Regex("^(?:应收|应收款|挂应收|挂账|赊销)\\s*$NAME\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未结)?[。.]*$")
-    private val RE_CREDIT_SALE = Regex("^(?:卖货给|卖给|销售给|发货给)\\s*(?:客户)?\\s*$NAME\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收款|未结|未结清|没给|未付|先欠着|挂账|赊账)[。.]*$")
-    private val RE_CREDIT_PURCHASE = Regex("^(?:从|向)?\\s*$NAME\\s*(?:处|那里|那)?\\s*(?:进货|采购|拿货|赊购)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结|未结清|先欠着|挂账|赊账|赊购)[。.]*$")
-    private val RE_CREDIT_SHE = Regex("^(?:赊给|赊销给|赊销|赊)\\s*(?:客户)?\\s*$NAME\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收?款|未结|未结清|没给|未付|先欠着|挂账|赊账)?[。.]*$")
     private val RE_PAY_VERB = Regex("^(收到|收|已收|回款|付给|付|已付|归还|已还)")
 
     fun chineseNumber(s: String): Double? {
@@ -67,7 +61,7 @@ object VoiceParser {
         if (Regex("^\\d+(\\.\\d+)?$").matches(s)) s.toDoubleOrNull() else chineseNumber(s)
 
     private fun formatAmount(v: Double): String =
-        if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
+        if (v == kotlin.math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
 
     private fun act(type: String, title: String, params: Map<String, String>): ParseResult.Action =
         ParseResult.Action(PendingAction(newId(), type, title, params, AppEnv.p.nowMillis()))
@@ -84,7 +78,7 @@ object VoiceParser {
         Regex("转账|提现|转出").containsMatchIn(s) -> "TRANSFER"
         Regex("还我|还款|还钱|收回").containsMatchIn(s) -> "IN"
         Regex("卖货|卖给|销售给|卖").containsMatchIn(s) -> "IN"
-        Regex("借款|欠款|贷").containsMatchIn(s) || Regex("收|收入|回款|收到|进账").containsMatchIn(s) -> "IN"
+        Regex("收|收入|回款|收到|进账").containsMatchIn(s) -> "IN"
         else -> "OUT"
     }
 
@@ -106,12 +100,11 @@ object VoiceParser {
     private val PREFIX_VERB = Regex("^(请|帮我|帮忙|给我|我要|我想看看|我想|打开|去|进入|切换到|切换|看看|看一下|查看|查一下|查|我要看|看|来)\\s*")
 
     private fun navWordRoute(cand: String): String? {
-        val wordRe = Regex("^(台账|流水|流水账|账本|记一笔|记账|报表|统计|汇总|收支汇总|报表汇总|往来|往来对象|往来账|客户|店铺|账户|账户列表|资金账户|银行卡账户|系统设置|设置|模块管理|模块与分类|管理模块|分类管理|模块|使用说明|帮助|怎么用|操作日志|日志|语音记账|聊天记录|历史记录)$")
+        val wordRe = Regex("^(台账|流水|流水账|账本|记一笔|记账|报表|统计|汇总|收支汇总|报表汇总|账户|账户列表|资金账户|银行卡账户|系统设置|设置|模块管理|模块与分类|管理模块|分类管理|模块|使用说明|帮助|怎么用|操作日志|日志|语音记账|聊天记录|历史记录)$")
         if (!wordRe.matches(cand)) return null
         return when {
             Regex("台账|流水|账本|记一笔|记账").matches(cand) -> "/ledger"
             Regex("报表|统计|汇总").matches(cand) -> "/reports"
-            Regex("往来|客户|店铺").matches(cand) -> "/parties"
             Regex("账户|资金").matches(cand) -> "/accounts"
             Regex("设置").matches(cand) -> "/settings"
             Regex("模块|分类管理").matches(cand) -> "/modules"
@@ -126,7 +119,6 @@ object VoiceParser {
         val t = raw.trim().trim('。', '.', '!', '！', '?', '？')
         if (Regex("(本周|这周|这个?星期|本月|这个?月|本季度|这个?季度|今年|全部).*(报表|收支|收入支出|赚了|盈亏|汇总|账单)").containsMatchIn(t)) return "/reports"
         if (Regex("(赚了多少|赚了多少钱|收支怎么样|收入支出情况|盈亏怎么样|最近收入怎么样)").containsMatchIn(t)) return "/reports"
-        if (Regex("^(谁欠我|谁欠我钱|应收多少|应收合计|应付多少|应付合计|往来合计|往来汇总|欠款汇总|应收应付)").matches(t)) return "/parties"
         var cand = t
         repeat(2) { cand = cand.replace(PREFIX_VERB, "").trim() }
         cand = cand.replace(Regex("(页面|页|界面|吧|一下|呗|好吗|谢谢)+$"), "").trim()
@@ -217,7 +209,7 @@ object VoiceParser {
         if (modName.isEmpty() || catName.isEmpty()) return null
         modName = modName.replace(Regex("[^\\u4e00-\\u9fa5A-Za-z0-9]"), "")
         catName = catName.replace(Regex("[^\\u4e00-\\u9fa5A-Za-z0-9]"), "")
-        val m = modules.firstOrNull { it.name == modName } ?: modules.firstOrNull { it.name.contains(modName) || modName.contains(it.name) }
+        val m = modules.firstOrNull { it.name == modName } ?: modules.firstOrNull { it.name.contains(modName) || modName.contains(it.name) } ?: modules.firstOrNull { Pinyin.sameName(it.name, modName) }
         return act(
             ActionTypes.ADD_CATEGORY, "新增分类：$catName → 模块「${m?.name ?: modName}」",
             mapOf("moduleId" to (m?.id ?: ""), "moduleName" to modName, "categoryName" to catName)
@@ -284,58 +276,23 @@ object VoiceParser {
         )
     }
 
-    private fun parseAddParty(r: String): ParseResult.Action? {
-        val m = Regex("^(?:新增|添加|新建|创建|建立|加一个|加个|登记|录入)\\s*(?:一个|个)?\\s*(客户|店铺|供应商|供货商|往来对象|对象)?\\s*(.+?)[。.]*$").find(r) ?: return null
-        val typeWord = m.groupValues[1]
-        var rest = m.groupValues[2].trim()
-        if (typeWord.isEmpty() && Regex("^(模块|账户|分类)").containsMatchIn(rest)) return null
-        var initial = "0"
-        val num = "(\\d+(?:\\.\\d+)?|[零一二两三四五六七八九十百千万]+)"
-        val am = Regex("(?:期初|初始|应收|应付|欠款额|欠款|余额|欠)\\s*(?:为|是)?\\s*$num\\s*(?:元|块)?").find(rest)
-            ?: Regex("(\\d+(?:\\.\\d+)?)\\s*(?:元|块)").find(rest)
-            ?: Regex("($num)\\s*(?:元|块)").find(rest)
-            ?: Regex("(\\d+(?:\\.\\d+)?)\\s*$").find(rest)
-        if (am != null) {
-            val v = parseAmount(am.groupValues[1])
-            if (v != null) {
-                initial = formatAmount(v)
-                rest = rest.removeRange(am.range).trim()
-            }
-        }
-        val type = when {
-            typeWord == "店铺" || typeWord == "供应商" || typeWord == "供货商" -> "店铺"
-            typeWord == "客户" -> "客户"
-            else -> if (Regex("店铺|供应商|供货商").containsMatchIn(rest) || Regex("我方欠|欠店铺").containsMatchIn(r)) "店铺" else "客户"
-        }
-        val name = rest.replace(Regex("期初|初始|应收|应付|欠款额|欠款|余额|欠|我|的|[，,。.：:\\s]+"), "").take(12)
-        if (name.isEmpty()) return null
-        return act(
-            ActionTypes.ADD_PARTY, "新增${type}：$name" + (if (initial != "0") "（期初 ¥$initial）" else ""),
-            mapOf("name" to name, "partyType" to type, "initial" to initial, "remark" to "")
-        )
-    }
-
     private fun parseDeleteCommand(
-        r: String, parties: List<Party>, accounts: List<Account>, modules: List<ModuleDef>
+        r: String, accounts: List<Account>, modules: List<ModuleDef>
     ): ParseResult.Action? {
-        val m = Regex("^(?:删除|删掉|移除|去掉|取消)\\s*(?:掉)?\\s*(客户|店铺|供应商|供货商|往来对象|对象|账户|资金账户|模块)\\s*(.+?)[。.]*$").find(r) ?: return null
+        val m = Regex("^(?:删除|删掉|移除|去掉|取消)\\s*(?:掉)?\\s*(账户|资金账户|模块)\\s*(.+?)[。.]*$").find(r) ?: return null
         val kind = m.groupValues[1]
         val raw = m.groupValues[2].trim().replace(Regex("[，,。.\\s]+"), "")
         if (raw.isEmpty()) return null
         return when {
             kind == "账户" || kind == "资金账户" -> {
-                val a = accounts.firstOrNull { it.name == raw } ?: accounts.firstOrNull { it.name.contains(raw) || raw.contains(it.name) }
+                val a = accounts.firstOrNull { it.name == raw } ?: accounts.firstOrNull { it.name.contains(raw) || raw.contains(it.name) } ?: accounts.firstOrNull { Pinyin.sameName(it.name, raw) }
                 act(ActionTypes.DELETE_ACCOUNT, "删除账户：${a?.name ?: raw}", mapOf("accountId" to (a?.id ?: ""), "name" to raw))
             }
             kind == "模块" -> {
-                val md = modules.firstOrNull { it.name == raw } ?: modules.firstOrNull { it.name.contains(raw) || raw.contains(it.name) }
+                val md = modules.firstOrNull { it.name == raw } ?: modules.firstOrNull { it.name.contains(raw) || raw.contains(it.name) } ?: modules.firstOrNull { Pinyin.sameName(it.name, raw) }
                 act(ActionTypes.DELETE_MODULE, "删除模块：${md?.name ?: raw}", mapOf("moduleId" to (md?.id ?: ""), "name" to raw))
             }
-            else -> {
-                val name = cleanName(raw)
-                val p = parties.firstOrNull { it.name == name } ?: parties.firstOrNull { it.name.contains(name) || name.contains(it.name) }
-                act(ActionTypes.DELETE_PARTY, "删除往来对象：${p?.name ?: name}", mapOf("partyId" to (p?.id ?: ""), "name" to name))
-            }
+            else -> null
         }
     }
 
@@ -377,7 +334,7 @@ object VoiceParser {
         return null
     }
 
-    // ==================== 赊账 / 欠款解析 ====================
+    // ==================== 模块 / 分类 / 对方匹配（含同音字容错） ====================
 
     private fun moduleOfEx(
         text: String, dir: String,
@@ -385,13 +342,13 @@ object VoiceParser {
     ): Pair<String, Boolean> {
         val dirModules = modules.filter { it.direction == dir }.ifEmpty { modules.filter { it.direction != "TRANSFER" && dir != "TRANSFER" } }
         if (dirModules.isEmpty()) return (modules.firstOrNull()?.id ?: "m-payment") to false
-        categories.filter { c -> c.name.length >= 2 && text.contains(c.name) && dirModules.any { it.id == c.moduleId } }
+        categories.filter { c -> c.name.length >= 2 && Pinyin.inText(c.name, text) && dirModules.any { it.id == c.moduleId } }
             .maxByOrNull { it.name.length }?.let { return it.moduleId to true }
-        dirModules.firstOrNull { it.name.length >= 2 && text.contains(it.name) }?.let { return it.id to true }
+        dirModules.firstOrNull { it.name.length >= 2 && Pinyin.inText(it.name, text) }?.let { return it.id to true }
         val generic = listOf("资金", "模块", "日常", "支付", "费用", "款项", "收入", "支出", "转账", "提现", "专用", "的")
         for (m in dirModules) {
             val key = generic.fold(m.name) { acc, g -> acc.replace(g, "") }
-            if (key.length >= 2 && text.contains(key)) return m.id to true
+            if (key.length >= 2 && Pinyin.inText(key, text)) return m.id to true
         }
         if (dir == "TRANSFER") return dirModules.first().id to true
         if (dir == "IN") {
@@ -409,7 +366,7 @@ object VoiceParser {
 
     private fun categoryOf(text: String, moduleId: String, categories: List<CategoryDef>): String {
         val list = categories.filter { it.moduleId == moduleId }
-        list.filter { it.name.isNotEmpty() && text.contains(it.name) }
+        list.filter { it.name.isNotEmpty() && Pinyin.inText(it.name, text) }
             .maxByOrNull { it.name.length }?.let { return it.id }
         val rules = listOf(
             "c-water" to listOf("水费", "自来水"),
@@ -422,38 +379,9 @@ object VoiceParser {
         )
         for ((id, keys) in rules) {
             if (list.none { it.id == id }) continue
-            if (keys.any { text.contains(it) }) return id
+            if (keys.any { Pinyin.inText(it, text) }) return id
         }
         return ""
-    }
-
-    private fun partyTypeOf(s: String): String =
-        if (Regex("店铺|供货商|供应商|供货|卖方|采购方|进货方").containsMatchIn(s)) "店铺" else "客户"
-
-    private data class PartyHit(val id: String?, val name: String, val type: String, val matched: Boolean)
-
-    private fun extractParty(text: String, accounts: List<Account>, parties: List<Party>): PartyHit {
-        for (p in parties) {
-            if (text.contains(p.name)) return PartyHit(p.id, p.name, partyTypeOf(text), true)
-            val parts = p.name.split(Regex("[·\\s/、,，]+")).filter { it.length >= 2 }
-            if (parts.any { text.contains(it) }) return PartyHit(p.id, p.name, partyTypeOf(text), true)
-        }
-        var r = text
-        accounts.forEach { r = r.replace(it.name, "") }
-        val noise = listOf(
-            "转账", "提现", "转出", "收入", "回款", "收到", "进账", "支出", "付款", "付", "买",
-            "进货", "采购", "款项", "货款", "货品", "电费", "水费", "杂费", "工资", "费用",
-            "房租", "车间", "店铺", "客户", "工厂", "仓库", "材料", "现金", "银行卡", "微信",
-            "支付宝", "钱款", "现款", "货", "元", "块", "借款", "欠款", "欠款方", "借款方",
-            "供货商", "供应商", "收款", "收账", "还我", "还款", "还钱", "挂账", "赊账",
-            "那边", "先欠着", "欠着", "未收", "没收", "未付", "没付", "未结", "没结", "还欠", "欠"
-        )
-        noise.forEach { r = r.replace(it, "") }
-        r = r.replace(Regex("\\d+(\\.\\d+)?"), "")
-        r = r.replace(Regex("[^\\u4e00-\\u9fa5]"), "")
-        r = r.replace(Regex("^[收付还欠借给从向项款钱货费]+"), "").replace(Regex("[项款钱货费]+$"), "")
-        val name = r.take(6)
-        return PartyHit(null, if (name.length >= 2) name else "", partyTypeOf(text), false)
     }
 
     private fun extractAmounts(text: String): List<Pair<Double, Int>> {
@@ -469,76 +397,35 @@ object VoiceParser {
         return list.sortedBy { it.second }
     }
 
-    private fun parseCredit(
-        raw: String,
-        accounts: List<Account>,
-        parties: List<Party>,
-        today: String,
-        modules: List<ModuleDef>,
-        categories: List<CategoryDef>
-    ): List<DraftItem>? {
-        val r = raw.trim()
-        if (r.isEmpty()) return null
+    /** 赊账/欠款语句识别：本账本只记实收实付流水，欠款不计入任何账目，只给出说明 */
+    private val RE_CREDIT_NOTE = Regex("(欠我|欠我方|还欠|尚欠|欠款|应收|应付|我欠|先欠着|未收|未付|没结|赊账|赊给|赊销|赊购|挂账|挂应收|挂应付)")
+
+    private fun parseCreditNote(r: String): ParseResult.Note? {
+        if (!RE_CREDIT_NOTE.containsMatchIn(r)) return null
         if (RE_PAY_VERB.containsMatchIn(r)) return null
-        val segs = r.split(Regex("[,，、;；]")).map { it.trim() }.filter { it.isNotEmpty() }
-        if (segs.isEmpty()) return null
-        val out = mutableListOf<DraftItem>()
-        for (seg in segs) {
-            val oweMe = RE_OWE_ME.matchEntire(seg) ?: RE_AR_PREFIX.matchEntire(seg) ?: RE_CREDIT_SALE.matchEntire(seg) ?: RE_CREDIT_SHE.matchEntire(seg)
-            if (oweMe != null) {
-                val name = cleanName(oweMe.groupValues[1])
-                val amt = parseAmount(oweMe.groupValues[2]) ?: return null
-                if (name.isEmpty()) return null
-                val exist = parties.firstOrNull { it.name == name || it.name.contains(name) }
-                val moduleId = moduleOfEx(seg, "IN", modules, categories).first
-                out.add(
-                    DraftItem(
-                        id = newId(), date = today, direction = "IN",
-                        amount = formatAmount(amt), moduleId = moduleId,
-                        categoryId = categoryOf(seg, moduleId, categories),
-                        accountId = "", partyName = exist?.name ?: name,
-                        partyType = exist?.partyType ?: "客户", settleType = "CREDIT"
-                    )
-                )
-                continue
-            }
-            val oweThem = RE_OWE_THEM.matchEntire(seg) ?: RE_AP_PREFIX.matchEntire(seg) ?: RE_CREDIT_PURCHASE.matchEntire(seg)
-            if (oweThem != null) {
-                val name = cleanName(oweThem.groupValues[1])
-                if (name in listOf("店铺", "进货", "采购", "拿货", "赊购")) return null
-                val amt = parseAmount(oweThem.groupValues[2]) ?: return null
-                if (name.isEmpty()) return null
-                val exist = parties.firstOrNull { it.name == name || it.name.contains(name) }
-                val moduleId = moduleOfEx(seg, "OUT", modules, categories).first
-                out.add(
-                    DraftItem(
-                        id = newId(), date = today, direction = "OUT",
-                        amount = formatAmount(amt), moduleId = moduleId,
-                        categoryId = categoryOf(seg, moduleId, categories),
-                        accountId = "", partyName = exist?.name ?: name,
-                        partyType = exist?.partyType ?: "店铺", settleType = "CREDIT"
-                    )
-                )
-                continue
-            }
-            return null
-        }
-        return out.ifEmpty { null }
+        if (Regex("(收到|收|已收|回款|付给|付|已付|归还|已还)").containsMatchIn(r)) return null
+        return ParseResult.Note(
+            "「$r」说的是欠款/赊账，不是现金收付。本账本只记实收实付的流水：这笔欠款现在不记入收入或支出，等钱真正收付时再说一次即可，例如「收到张三货款 1000」或「付老王货款 1500」。"
+        )
     }
 
-    private fun parseQuery(r: String): ParseResult.Action? {
-        val t = r.trim().trim('。', '.', '!', '！', '?', '？')
-        Regex("^(?:查|查看|查一下|看看|找)\\s*(?:一下)?\\s*([^\\s的，,。]{1,10}?)(?:的往来|的账|的流水|的欠款|的余额)?$").find(t)?.let { m ->
-            val n = cleanName(m.groupValues[1])
-            if (n.isNotEmpty() && navWordRoute(n) == null) {
-                return act(ActionTypes.QUERY_PARTY, "查看往来对象：$n", mapOf("partyName" to n, "name" to n))
-            }
-        }
-        Regex("^([^\\s的，,。]{1,10}?)(?:还?欠我?多少(?:钱)?|欠多少(?:钱)?|欠款(?:多少|余额)|还欠多少|的往来|的账|往来明细|欠款)$").find(t)?.let { m ->
-            val n = cleanName(m.groupValues[1])
-            if (n.isNotEmpty()) return act(ActionTypes.QUERY_PARTY, "查看往来对象：$n", mapOf("partyName" to n, "name" to n))
-        }
-        return null
+    private fun extractCounterparty(text: String, accounts: List<Account>): String {
+        var r = text
+        accounts.forEach { r = r.replace(it.name, "") }
+        val noise = listOf(
+            "转账", "提现", "转出", "收入", "回款", "收到", "进账", "支出", "付款", "付", "买",
+            "进货", "采购", "款项", "货款", "货品", "电费", "水费", "杂费", "工资", "费用",
+            "房租", "车间", "店铺", "客户", "工厂", "仓库", "材料", "现金", "银行卡", "微信",
+            "支付宝", "钱款", "现款", "货", "元", "块", "借款", "欠款", "欠款方", "借款方",
+            "供货商", "供应商", "收款", "收账", "还我", "还款", "还钱", "挂账", "赊账",
+            "那边", "先欠着", "欠着", "未收", "没收", "未付", "没付", "未结", "没结", "还欠", "欠"
+        )
+        noise.forEach { r = r.replace(it, "") }
+        r = r.replace(Regex("\\d+(\\.\\d+)?"), "")
+        r = r.replace(Regex("[^\\u4e00-\\u9fa5]"), "")
+        r = r.replace(Regex("^[收付还欠借给从向项款钱货费]+"), "").replace(Regex("[项款钱货费]+$"), "")
+        val name = r.take(6)
+        return if (name.length >= 2) name else ""
     }
 
     // ==================== 主入口 ====================
@@ -546,7 +433,6 @@ object VoiceParser {
     fun parse(
         raw: String,
         accounts: List<Account>,
-        parties: List<Party>,
         today: String,
         modules: List<ModuleDef> = Defs.MODULES,
         categories: List<CategoryDef> = Defs.CATEGORIES,
@@ -564,21 +450,17 @@ object VoiceParser {
         parseAddCategory(r, modules)?.let { return it }
         parseAddModule(r)?.let { return it }
         parseAddAccount(r)?.let { return it }
-        parseAddParty(r)?.let { return it }
-        parseDeleteCommand(r, parties, accounts, modules)?.let { return it }
+        parseDeleteCommand(r, accounts, modules)?.let { return it }
         parseEngineCommand(r)?.let { return it }
         parseBackupCommand(r)?.let { return it }
         parsePasswordCommand(r)?.let { return it }
 
-        // 3) 赊账/欠款语句：不动账户，只挂往来
-        parseCredit(r, accounts, parties, today, modules, categories)?.let { return ParseResult.Entries(it) }
+        // 3) 赊账/欠款语句：本账本只记实收实付，欠款不记账，给出说明
+        parseCreditNote(r)?.let { return it }
 
-        // 4) 常规金额记账
+        // 4) 常规金额记账（实收实付）
         val amounts = extractAmounts(r)
-        if (amounts.isEmpty()) {
-            parseQuery(r)?.let { return it }
-            return ParseResult.Empty
-        }
+        if (amounts.isEmpty()) return ParseResult.Empty
 
         val clauses = RE_CLAUSE.findAll(r).map { Triple(it.range.first, it.range.last, it.value) }.toList()
         val dirTokens = RE_DIR.findAll(r).map { it.range.first to directionOf(it.value) }.toList()
@@ -591,14 +473,12 @@ object VoiceParser {
             val before = dirs.filter { it.first < idx }
             val hasDirToken = before.lastOrNull() != null || dirs.isNotEmpty()
             var dir = (before.lastOrNull() ?: dirs.firstOrNull())?.second ?: "OUT"
-            var settle = "CASH"
 
-            // 规则没识别到方向词时，交给语义模型判断方向/是否赊账
+            // 规则没识别到方向词时，交给语义模型判断收入/支出
             if (!hasDirToken && advisor != null) {
                 when (advisor.adviseDirection(text)) {
                     "IN" -> dir = "IN"
-                    "CREDIT_AR" -> { dir = "IN"; settle = "CREDIT" }
-                    "CREDIT_AP" -> { dir = "OUT"; settle = "CREDIT" }
+                    "OUT" -> dir = "OUT"
                 }
             }
 
@@ -614,8 +494,8 @@ object VoiceParser {
                 }
             }
 
-            val account = accounts.firstOrNull { text.contains(it.name) }
-            val party = extractParty(text, accounts, parties)
+            val account = accounts.firstOrNull { text.contains(it.name) } ?: accounts.firstOrNull { Pinyin.inText(it.name, text) }
+            val counterparty = extractCounterparty(text, accounts)
 
             out.add(
                 DraftItem(
@@ -625,10 +505,9 @@ object VoiceParser {
                     amount = formatAmount(value),
                     moduleId = moduleId,
                     categoryId = categoryId,
-                    accountId = if (settle == "CREDIT") "" else (account?.id ?: accounts.firstOrNull()?.id ?: ""),
-                    partyName = party.name,
-                    partyType = party.type,
-                    settleType = settle
+                    accountId = account?.id ?: accounts.firstOrNull()?.id ?: "",
+                    counterparty = counterparty,
+                    remark = ""
                 )
             )
         }

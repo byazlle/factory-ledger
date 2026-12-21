@@ -10,7 +10,7 @@ data class FieldDiff(val name: String, val local: String, val remote: String)
 
 data class MergeCandidate(
     val id: String,
-    val kind: String,        // TXN / ACCOUNT / PARTY / MODULE / CATEGORY
+    val kind: String,        // TXN / ACCOUNT / MODULE / CATEGORY
     val reason: String,      // SAME_ID_DIFF / SIMILAR / MASTER_DIFF
     val title: String,
     val localLabel: String,
@@ -40,9 +40,9 @@ data class MergeResult(
  * 1. 同一 id 且内容相同 → 同一条
  * 2. 同一 id 但内容不同 → 冲突（SAME_ID_DIFF / MASTER_DIFF），由用户逐条选择
  * 3. 不同 id 但规范化指纹相同 → 自动去重
- * 4. 不同 id 但同方向同金额、日期相差 ≤2 天且对象或模块相同 → 疑似重复（SIMILAR），由用户选择
+ * 4. 不同 id 但同方向同金额、日期相差 ≤2 天且对方名称或模块相同 → 疑似重复（SIMILAR），由用户选择
  * 5. 其余对方独有记录直接并入
- * 赊账（CREDIT）与实收实付（CASH）永不算同一笔。
+ * 流水只有收入 / 支出 / 转账三种方向，不存在赊账类型。
  */
 object MergeEngine {
 
@@ -77,32 +77,29 @@ object MergeEngine {
     private class Names(
         val modules: List<ModuleDef>,
         val categories: List<CategoryDef>,
-        val accounts: List<Account>,
-        val parties: List<Party>
+        val accounts: List<Account>
     ) {
         fun module(id: String): String = modules.firstOrNull { it.id == id }?.name ?: id
         fun moduleDir(id: String): String = modules.firstOrNull { it.id == id }?.direction ?: "OUT"
         fun category(id: String): String = categories.firstOrNull { it.id == id }?.name ?: ""
         fun account(id: String): String = accounts.firstOrNull { it.id == id }?.name ?: ""
-        fun party(id: String?): String = parties.firstOrNull { it.id == id }?.name ?: ""
     }
 
-    private fun txnFp(t: Txn, n: Names): String {
-        val pname = if (t.counterparty.isNotBlank()) t.counterparty.trim() else n.party(t.partyId)
-        return listOf(
-            t.txnDate, t.direction, cents(t.amount).toString(),
-            n.module(t.moduleId), n.category(t.categoryId), n.account(t.accountId),
-            pname, t.settle(), t.remark.trim()
-        ).joinToString("|")
-    }
+    private fun txnFp(t: Txn, n: Names): String = listOf(
+        t.txnDate, t.direction, cents(t.amount).toString(),
+        n.module(t.moduleId), n.category(t.categoryId), n.account(t.accountId),
+        t.counterparty.trim(), t.remark.trim(), t.transferId ?: ""
+    ).joinToString("|")
 
     private fun txnContentEq(a: Txn, b: Txn): Boolean =
         a.copy(createdAt = "", updatedAt = "") == b.copy(createdAt = "", updatedAt = "")
 
     private fun txnLabel(t: Txn, n: Names): String {
-        val pname = if (t.counterparty.isNotBlank()) t.counterparty else n.party(t.partyId)
-        val dir = if (t.settle() == "CREDIT") (if (t.direction == "OUT") "挂应付" else "挂应收") else dirLabel(t.direction)
-        return "${t.txnDate} $dir ¥${money(t.amount)} ${n.module(t.moduleId)}" + (if (pname.isNotBlank()) " · $pname" else "")
+        val dir = when {
+            n.moduleDir(t.moduleId) == "TRANSFER" -> "转账"
+            else -> dirLabel(t.direction)
+        }
+        return "${t.txnDate} $dir ¥${money(t.amount)} ${n.module(t.moduleId)}" + (if (t.counterparty.isNotBlank()) " · ${t.counterparty}" else "")
     }
 
     private fun txnDiff(a: Txn, b: Txn, n: Names): List<FieldDiff> {
@@ -110,12 +107,11 @@ object MergeEngine {
         fun add(name: String, x: String, y: String) { if (x != y) out.add(FieldDiff(name, x, y)) }
         add("日期", a.txnDate, b.txnDate)
         add("方向", dirLabel(a.direction), dirLabel(b.direction))
-        add("结算方式", if (a.settle() == "CREDIT") "赊账挂往来" else "实收实付", if (b.settle() == "CREDIT") "赊账挂往来" else "实收实付")
         add("金额", money(a.amount), money(b.amount))
         add("模块", n.module(a.moduleId), n.module(b.moduleId))
         add("分类", n.category(a.categoryId), n.category(b.categoryId))
         add("账户", n.account(a.accountId), n.account(b.accountId))
-        add("往来对象", a.counterparty.ifBlank { n.party(a.partyId) }, b.counterparty.ifBlank { n.party(b.partyId) })
+        add("对方", a.counterparty, b.counterparty)
         add("备注", a.remark, b.remark)
         add("凭证号", a.voucherNo, b.voucherNo)
         return out
@@ -124,18 +120,16 @@ object MergeEngine {
     private fun isSimilar(a: Txn, b: Txn, n: Names): Boolean {
         if (a.id == b.id) return false
         if (a.isDeleted || b.isDeleted) return false
-        if (a.direction != b.direction || a.settle() != b.settle()) return false
+        if (a.direction != b.direction) return false
         if (cents(a.amount) != cents(b.amount)) return false
         if (n.moduleDir(a.moduleId) != n.moduleDir(b.moduleId)) return false
         val dayDiff = try {
             abs(LocalDate.parse(a.txnDate).toEpochDays() - LocalDate.parse(b.txnDate).toEpochDays())
         } catch (e: Throwable) { 99 }
-        val pa = norm(a.counterparty.ifBlank { n.party(a.partyId) })
-        val pb = norm(b.counterparty.ifBlank { n.party(b.partyId) })
-        val sameParty = pa.isNotEmpty() && pa == pb
-        val sameModule = a.moduleId == b.moduleId
         if (dayDiff > 2) return false
-        return sameParty || (sameModule && a.categoryId == b.categoryId)
+        val sameParty = a.counterparty.isNotBlank() && norm(a.counterparty) == norm(b.counterparty)
+        val sameModule = a.moduleId == b.moduleId && a.categoryId == b.categoryId
+        return sameParty || sameModule
     }
 
     private fun run(
@@ -150,7 +144,7 @@ object MergeEngine {
         val candidates = mutableListOf<MergeCandidate>()
         fun decide(id: String, reason: String): MergeChoice = decisions[id] ?: if (reason == "SIMILAR") MergeChoice.BOTH else MergeChoice.LOCAL
 
-        // ---------- 主数据：模块 / 分类 / 账户 / 往来对象 ----------
+        // ---------- 主数据：模块 / 分类 / 账户 ----------
         val modules = local.modules.toMutableList()
         val moduleRemap = mutableMapOf<String, String>()
         for (rm in remote.modules) {
@@ -233,44 +227,7 @@ object MergeEngine {
             }
         }
 
-        val parties = local.parties.toMutableList()
-        val partyRemap = mutableMapOf<String, String>()
-        for (rp in remote.parties) {
-            val lp = local.parties.firstOrNull { it.id == rp.id } ?: local.parties.firstOrNull { norm(it.name) == norm(rp.name) }
-            if (lp == null) {
-                if (parties.none { it.id == rp.id || norm(it.name) == norm(rp.name) }) {
-                    parties.add(rp); remoteOnly.add("往来对象「${rp.name}」")
-                }
-                continue
-            }
-            if (lp.id != rp.id) partyRemap[rp.id] = lp.id
-            if (lp.name != rp.name || lp.partyType != rp.partyType || cents(lp.initialReceivable) != cents(rp.initialReceivable) || cents(lp.initialPayable) != cents(rp.initialPayable) || lp.remark != rp.remark) {
-                val cid = "party:${lp.id}:${rp.id}"
-                candidates.add(MergeCandidate(
-                    cid, "PARTY", "MASTER_DIFF", "往来对象「${lp.name}」",
-                    "${lp.name}（${lp.partyType}）期初应收 ¥${money(lp.initialReceivable)} 期初应付 ¥${money(lp.initialPayable)}",
-                    "${rp.name}（${rp.partyType}）期初应收 ¥${money(rp.initialReceivable)} 期初应付 ¥${money(rp.initialPayable)}",
-                    listOf(
-                        FieldDiff("名称", lp.name, rp.name),
-                        FieldDiff("类型", lp.partyType, rp.partyType),
-                        FieldDiff("期初应收", money(lp.initialReceivable), money(rp.initialReceivable)),
-                        FieldDiff("期初应付", money(lp.initialPayable), money(rp.initialPayable)),
-                        FieldDiff("备注", lp.remark, rp.remark)
-                    ),
-                    lp.id, rp.id
-                ))
-                if (decide(cid, "MASTER_DIFF") == MergeChoice.REMOTE) {
-                    parties[parties.indexOfFirst { it.id == lp.id }] = lp.copy(
-                        name = rp.name, partyType = rp.partyType,
-                        initialReceivable = if (rp.partyType == "客户") rp.initialReceivable else 0.0,
-                        initialPayable = if (rp.partyType == "店铺") rp.initialPayable else 0.0,
-                        remark = rp.remark, status = rp.status
-                    )
-                }
-            }
-        }
-
-        val names = Names(modules, categories, accounts, parties)
+        val names = Names(modules, categories, accounts)
 
         // ---------- 流水 ----------
         val txns = local.txns.toMutableList()
@@ -280,23 +237,21 @@ object MergeEngine {
         local.txns.forEach { t ->
             fpPool.getOrPut(txnFp(t, names)) { mutableListOf() }.add(t.id)
         }
-        fun resolveRemoteTxn(
-            rt: Txn, mr: Map<String, String>, cr: Map<String, String>, ar: Map<String, String>, pr: Map<String, String>
-        ): Txn = rt.copy(
-            moduleId = mr[rt.moduleId] ?: rt.moduleId,
-            categoryId = cr[rt.categoryId] ?: rt.categoryId,
-            accountId = ar[rt.accountId] ?: rt.accountId,
-            partyId = rt.partyId?.let { pr[it] ?: it }
+
+        fun resolveRemoteTxn(rt: Txn): Txn = rt.copy(
+            moduleId = moduleRemap[rt.moduleId] ?: rt.moduleId,
+            categoryId = categoryRemap[rt.categoryId] ?: rt.categoryId,
+            accountId = accountRemap[rt.accountId] ?: rt.accountId
         )
 
         // 双方同 id 的流水先占位，避免被当作“对方独有”重复配对
         remote.txns.forEach { rt ->
-            val r = resolveRemoteTxn(rt, moduleRemap, categoryRemap, accountRemap, partyRemap)
+            val r = resolveRemoteTxn(rt)
             if (local.txns.any { it.id == r.id }) matchedLocal.add(r.id)
         }
 
         for (rt0 in remote.txns) {
-            val r = resolveRemoteTxn(rt0, moduleRemap, categoryRemap, accountRemap, partyRemap)
+            val r = resolveRemoteTxn(rt0)
             val localSameId = local.txns.firstOrNull { it.id == r.id }
             if (localSameId != null) {
                 if (!txnContentEq(localSameId, r)) {
@@ -330,7 +285,6 @@ object MergeEngine {
                 remoteTxnRemap[r.id] = keptId
                 val kept = local.txns.firstOrNull { it.id == keptId }
                 autoMerged.add("${txnLabel(r, names)}（与本地 ${kept?.voucherNo ?: "同名流水"} 相同，已合并）")
-                // 更新本地那条的 updatedAt 取较新者
                 val ki = txns.indexOfFirst { it.id == keptId }
                 if (ki >= 0 && r.updatedAt > txns[ki].updatedAt) txns[ki] = txns[ki].copy(updatedAt = r.updatedAt)
                 continue
@@ -370,7 +324,6 @@ object MergeEngine {
         // ---------- 附件 ----------
         val attachments = local.attachments.toMutableList()
         val addedFiles = mutableMapOf<String, String>()
-        // 本地流水被对方记录替换时，本地附件改挂到替换后的流水 id
         for (i in attachments.indices) {
             val a = attachments[i]
             val newTxnId = remoteTxnRemap[a.transactionId]
@@ -388,7 +341,8 @@ object MergeEngine {
         }
 
         // ---------- 日志 ----------
-        val mergedLogs = (local.logs + remote.logs.filter { it.id !in local.logs.map { l -> l.id }.toSet() })
+        val localLogIds = local.logs.map { it.id }.toSet()
+        val mergedLogs = (local.logs + remote.logs.filter { it.id !in localLogIds })
             .sortedByDescending { it.operatedAt }
             .take(500)
         val logs = if (candidates.isNotEmpty() || autoMerged.isNotEmpty() || remoteOnly.isNotEmpty()) {
@@ -397,7 +351,6 @@ object MergeEngine {
 
         val state = local.copy(
             accounts = accounts,
-            parties = parties,
             txns = txns,
             attachments = attachments,
             logs = logs,

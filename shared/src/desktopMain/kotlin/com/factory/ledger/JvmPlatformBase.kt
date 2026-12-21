@@ -16,11 +16,6 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
-/** 局域网对账用：AppRoot 启动时把当前账本导出函数挂上，供主机服务端读取 */
-object LanBridge {
-    @Volatile var stateJson: (() -> String)? = null
-}
-
 /** Android 与 Windows(JVM) 共用的平台能力实现（文件、网络、局域网主机、端侧引擎） */
 abstract class JvmPlatformBase : Platform {
 

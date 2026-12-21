@@ -25,10 +25,6 @@ class LedgerStore(private val p: Platform = AppEnv.p) {
 
     private fun normalize(s: AppState): AppState {
         var st = s
-        st = st.copy(
-            txns = st.txns.map { if (it.settleType == null) it.copy(settleType = "CASH") else it },
-            drafts = st.drafts.map { if (it.settleType == null) it.copy(settleType = "CASH") else it }
-        )
         if (st.modules.isEmpty()) st = st.copy(modules = Defs.MODULES)
         if (st.categories.isEmpty()) st = st.copy(categories = Defs.CATEGORIES)
         if (st.accounts.isEmpty() && st.txns.isEmpty()) st = st.copy(accounts = Defs.defaultAccounts())
@@ -72,21 +68,6 @@ class LedgerStore(private val p: Platform = AppEnv.p) {
 
     fun deleteAccount(id: String) {
         update { s -> s.copy(accounts = s.accounts.filterNot { it.id == id }) }
-    }
-
-    // ---------- 往来对象 ----------
-    fun addParty(p0: Party): String {
-        val id = newId()
-        update { it.copy(parties = it.parties + p0.copy(id = id, createdAt = now())) }
-        return id
-    }
-
-    fun updateParty(p0: Party) {
-        update { s -> s.copy(parties = s.parties.map { if (it.id == p0.id) p0 else it }) }
-    }
-
-    fun deleteParty(id: String) {
-        update { s -> s.copy(parties = s.parties.filterNot { it.id == id }) }
     }
 
     // ---------- 模块 / 分类（可自定义） ----------
@@ -293,7 +274,7 @@ class LedgerStore(private val p: Platform = AppEnv.p) {
 
     fun speechEngine(): String = state.settings.speechEngine ?: "auto"
 
-    /** 用合并结果整体替换账本（局域网合审核确认后调用） */
+    /** 用合并结果整体替换账本（局域网合并审核确认后调用） */
     fun replaceState(newState: AppState) {
         state = normalize(newState)
         save()
@@ -313,44 +294,12 @@ class LedgerStore(private val p: Platform = AppEnv.p) {
     // ---------- 计算 ----------
     fun accountBalance(acc: Account): Double {
         var b = acc.initialBalance
-        // 赊账挂往来（CREDIT）不走账户，不影响账户余额
-        state.txns.filter { !it.isDeleted && it.accountId == acc.id && it.settle() != "CREDIT" }.forEach {
+        state.txns.filter { !it.isDeleted && it.accountId == acc.id }.forEach {
             if (it.direction == "IN") b += it.amount
             else if (it.direction == "OUT") b -= it.amount
         }
         return b
     }
-
-    /**
-     * 往来余额（单边净额模型，区分实收实付与赊账挂账）：
-     * - 客户（应收 = 对方欠我方）：
-     *   net = 期初应收 + 赊账收入(CREDIT IN) + 实付给客户(CASH OUT) − 实收客户款(CASH IN) − 赊账冲减(CREDIT OUT)
-     * - 店铺（应付 positive，用 net 负数表示我方欠对方）：
-     *   net = 实付店铺(CASH OUT) + 店铺退回(CASH IN) + 赊账冲减(CREDIT IN)
-     *       − 赊购挂账(CREDIT OUT) − 期初应付
-     * net > 0 为应收（对方欠我方），< 0 为应付（我方欠对方）
-     */
-    fun partyBalance(p0: Party): PartyBalance {
-        val list = state.txns.filter { !it.isDeleted && it.partyId == p0.id }
-        val cash = list.filter { it.settle() != "CREDIT" }
-        val credit = list.filter { it.settle() == "CREDIT" }
-        val inSum = cash.filter { it.direction == "IN" }.sumOf { it.amount }
-        val outSum = cash.filter { it.direction == "OUT" }.sumOf { it.amount }
-        val creditIn = credit.filter { it.direction == "IN" }.sumOf { it.amount }
-        val creditOut = credit.filter { it.direction == "OUT" }.sumOf { it.amount }
-        val initial = if (p0.partyType == "店铺") p0.initialPayable else p0.initialReceivable
-        val net = if (p0.partyType == "店铺") outSum + inSum + creditIn - creditOut - initial
-        else initial + outSum - inSum + creditIn - creditOut
-        return PartyBalance(
-            receivable = if (net > 0) net else 0.0,
-            payable = if (net < 0) -net else 0.0,
-            net = net, initial = initial, inSum = inSum, outSum = outSum,
-            creditIn = creditIn, creditOut = creditOut
-        )
-    }
-
-    fun partyReceivable(p0: Party): Double = partyBalance(p0).receivable
-    fun partyPayable(p0: Party): Double = partyBalance(p0).payable
 
     fun accountName(id: String): String = state.accounts.firstOrNull { it.id == id }?.name ?: ""
 
@@ -373,7 +322,7 @@ class LedgerStore(private val p: Platform = AppEnv.p) {
         return try {
             val env = AppJson.decodeFromString<BackupEnvelope>(json)
             val st = env.state
-            if (st.accounts.isEmpty() && st.txns.isEmpty() && st.parties.isEmpty()) return false
+            if (st.accounts.isEmpty() && st.txns.isEmpty() && st.attachments.isEmpty()) return false
             val newAtts = st.attachments.map { a ->
                 val safe = sanitizeFileName(a.fileName)
                 val outPath = "$attachmentDir/${a.id}_$safe"

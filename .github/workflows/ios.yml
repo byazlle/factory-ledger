@@ -21,6 +21,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Grant Gradle permission
+        run: chmod +x gradlew
+
       - name: Build Kotlin/Native framework (iosArm64)
         run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --no-daemon --stacktrace
 

@@ -13,6 +13,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
@@ -45,6 +46,10 @@ class AndroidPlatform(
     } catch (e: Throwable) {
         null
     }
+
+    override fun decodeImage(path: String): androidx.compose.ui.graphics.ImageBitmap? = try {
+        android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap()
+    } catch (e: Throwable) { null }
 
     // ---------- 权限 / 录音 ----------
     override fun hasMicPermission(): Boolean =

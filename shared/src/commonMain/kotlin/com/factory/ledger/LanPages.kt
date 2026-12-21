@@ -230,11 +230,10 @@ fun LanSyncScreen(
                 for (line in listOf(
                     "• 同一 id 且内容相同：视为同一笔。",
                     "• 同一 id 但内容不同：进入「冲突」，由你选择保留本地或采用对方。",
-                    "• 不同 id 但指纹相同（日期/方向/金额/模块/分类/账户/对象/结算方式/备注）：自动去重。",
-                    "• 同方向同金额、日期相差不超过 2 天且对象或模块相同：进入「疑似重复」，由你决定去重还是两条都留。",
-                    "• 赊账挂往来与实收实付永不算同一笔。",
-                    "• 账户、往来对象、模块、分类同名会自动合并；同名但期初/方向不同进入审核。",
-                    "• 访问口令、聊天记录不同步；附件按内容去重。"
+                    "• 不同 id 但指纹相同（日期/方向/金额/模块/分类/账户/对方/备注）：自动去重。",
+                    "• 同方向同金额、日期相差不超过 2 天且对方名称或模块相同：进入「疑似重复」，由你决定去重还是两条都留。",
+                    "• 账户、模块、分类同名会自动合并；同名但期初余额/方向不同进入审核。",
+                    "• 访问口令、聊天记录、未入账草稿不同步；附件按内容去重。"
                 )) {
                     Text(line, fontSize = 12.sp, color = AppColors.Muted, lineHeight = 19.sp)
                 }
@@ -243,6 +242,8 @@ fun LanSyncScreen(
         }
     }
 }
+
+fun hasMergeSnapshot(): Boolean = AppEnv.p.exists(AppEnv.p.filesDir() + "/last_merge_snapshot.json")
 
 private fun pillReason(reason: String): String = when (reason) {
     "SIMILAR" -> "疑似重复"
@@ -253,7 +254,6 @@ private fun pillReason(reason: String): String = when (reason) {
 private fun kindLabel(kind: String): String = when (kind) {
     "TXN" -> "流水"
     "ACCOUNT" -> "账户"
-    "PARTY" -> "往来对象"
     "MODULE" -> "模块"
     "CATEGORY" -> "分类"
     else -> kind

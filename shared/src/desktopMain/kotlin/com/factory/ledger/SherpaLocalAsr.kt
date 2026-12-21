@@ -1,13 +1,13 @@
 package com.factory.ledger
 
+import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
-import com.k2fsa.sherpa.onnx.getFeatureConfig
 import java.io.File
 
-/** 离线语音识别：sherpa-onnx + SenseVoice int8（Android 与 Windows 共用） */
+/** 离线语音识别：sherpa-onnx + SenseVoice int8（Windows 桌面端，JVM Builder API） */
 class SherpaLocalAsr(private val dirPath: String) : LocalAsr {
 
     private var recognizer: OfflineRecognizer? = null
@@ -25,19 +25,24 @@ class SherpaLocalAsr(private val dirPath: String) : LocalAsr {
         if (!modelFilesExist()) return false
         return try {
             val d = modelDir().absolutePath
-            val modelConfig = OfflineModelConfig(
-                senseVoice = OfflineSenseVoiceModelConfig(
-                    model = "$d/${AsrFiles.MODEL_FILE}",
-                    useInverseTextNormalization = true,
-                ),
-                tokens = "$d/${AsrFiles.TOKENS_FILE}",
-                numThreads = 4,
-            )
-            val config = OfflineRecognizerConfig(
-                featConfig = getFeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
-                modelConfig = modelConfig,
-            )
-            recognizer = OfflineRecognizer(config = config)
+            val senseVoice = OfflineSenseVoiceModelConfig.builder()
+                .setModel("$d/${AsrFiles.MODEL_FILE}")
+                .setInverseTextNormalization(true)
+                .build()
+            val modelConfig = OfflineModelConfig.builder()
+                .setSenseVoice(senseVoice)
+                .setTokens("$d/${AsrFiles.TOKENS_FILE}")
+                .setNumThreads(4)
+                .build()
+            val featureConfig = FeatureConfig.builder()
+                .setSampleRate(SAMPLE_RATE)
+                .setFeatureDim(80)
+                .build()
+            val config = OfflineRecognizerConfig.builder()
+                .setFeatureConfig(featureConfig)
+                .setOfflineModelConfig(modelConfig)
+                .build()
+            recognizer = OfflineRecognizer(config)
             true
         } catch (t: Throwable) {
             recognizer = null
@@ -53,7 +58,7 @@ class SherpaLocalAsr(private val dirPath: String) : LocalAsr {
         if (!tryInit()) return ""
         val rec = recognizer ?: return ""
         val stream = rec.createStream()
-        stream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+        stream.acceptWaveform(samples, SAMPLE_RATE)
         rec.decode(stream)
         val result = rec.getResult(stream)
         stream.release()

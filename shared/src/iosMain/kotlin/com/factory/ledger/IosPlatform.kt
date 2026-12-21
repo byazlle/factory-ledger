@@ -69,6 +69,7 @@ class IosPlatform(private val native: IosNative) : Platform {
         fs.read(path.toPath()) { readByteString() }.sha256().hex()
     } catch (e: Throwable) { "" }
 
+    override fun decodeImage(path: String): androidx.compose.ui.graphics.ImageBitmap? = null
     override fun unzipSelective(zipPath: String, destDir: String, names: List<String>): Boolean = false
     override fun assetText(name: String): String? = null
 

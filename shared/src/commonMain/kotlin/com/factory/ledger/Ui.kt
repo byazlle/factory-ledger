@@ -144,14 +144,9 @@ fun ChoiceChip(text: String, selected: Boolean, modifier: Modifier = Modifier, o
     }
 }
 
-/** 方向徽标：区分实收实付与赊账挂往来 */
+/** 方向徽标：收入 / 支出 / 转账 */
 @Composable
-fun DirectionBadge(direction: String, settleType: String?) {
-    if (settleType == "CREDIT") {
-        if (direction == "OUT") Pill("挂账·应付", AppColors.OutBg, AppColors.Destructive)
-        else Pill("挂账·应收", AppColors.InBg, AppColors.Success)
-    } else DirPill(direction)
-}
+fun DirectionBadge(direction: String) = DirPill(direction)
 
 @Composable
 fun DirPill(dir: String) {

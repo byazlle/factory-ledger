@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.sp
 private val ROUTES = listOf(
     "/ledger" to "台账",
     "/reports" to "报表",
-    "/parties" to "往来",
     "/accounts" to "账户",
     "/settings" to "设置",
     "/modules" to "模块与分类",
@@ -36,18 +35,16 @@ fun describeAction(a: PendingAction, store: LedgerStore): String {
             ?: store.state.txns.firstOrNull { it.voucherNo.equals(p["voucher"].orEmpty(), true) }
         return if (t == null) "凭证号：${p["voucher"].orEmpty().ifEmpty { "未指定" }}" + (if (p["txnId"].orEmpty().isNotEmpty()) "（流水可能已变化）" else "")
         else "凭证号：${t.voucherNo}\n内容：${t.txnDate} ${dirLabel(t.direction)} ¥${money(t.amount)} · ${store.moduleName(t.moduleId)}" +
-                (if (t.counterparty.isNotBlank()) " · 往来：${t.counterparty}" else "") +
+                (if (t.counterparty.isNotBlank()) " · 对方：${t.counterparty}" else "") +
                 (if (t.isDeleted) " · 已删除" else "") +
                 (if (t.archived) " · 已归档" else "")
     }
     return when (a.type) {
         ActionTypes.NAVIGATE -> "目标页面：${p["label"].orEmpty().ifEmpty { navLabelOf(p["to"].orEmpty()) }}（${p["to"].orEmpty()}）"
-        ActionTypes.QUERY_PARTY -> "往来对象：${p["partyName"].orEmpty().ifEmpty { p["name"].orEmpty() }}"
-        ActionTypes.ADD_PARTY -> "对象名称：${p["name"].orEmpty()}\n类型：${p["partyType"].orEmpty()}\n期初金额：¥${p["initial"].orEmpty().ifEmpty { "0" }}\n备注：${p["remark"].orEmpty().ifBlank { "无" }}"
         ActionTypes.ADD_ACCOUNT -> "账户名称：${p["name"].orEmpty()}\n账户类型：${p["accountType"].orEmpty()}\n期初余额：¥${p["initial"].orEmpty().ifEmpty { "0" }}\n备注：${p["remark"].orEmpty().ifBlank { "无" }}"
         ActionTypes.ADD_MODULE -> "模块名称：${p["name"].orEmpty()}\n所属方向：${dirLabel(p["direction"].orEmpty().ifEmpty { "OUT" })}\n分类：${p["categories"].orEmpty().ifBlank { "无" }}"
         ActionTypes.ADD_CATEGORY -> "所属模块：${store.moduleName(p["moduleId"].orEmpty()).ifEmpty { p["moduleName"].orEmpty() }}\n分类名称：${p["categoryName"].orEmpty()}"
-        ActionTypes.DELETE_PARTY, ActionTypes.DELETE_ACCOUNT, ActionTypes.DELETE_MODULE -> "删除目标：${p["name"].orEmpty().ifEmpty { "请选择" }}"
+        ActionTypes.DELETE_ACCOUNT, ActionTypes.DELETE_MODULE -> "删除目标：${p["name"].orEmpty().ifEmpty { "请选择" }}"
         ActionTypes.RECONCILE_TXN -> txnLine() + "\n对账状态：${p["status"].orEmpty()}\n对账说明：${p["note"].orEmpty().ifBlank { "无" }}"
         ActionTypes.DELETE_TXN -> txnLine() + "\n执行后可在台账「已删除」中恢复"
         ActionTypes.RESTORE_TXN -> txnLine()
@@ -117,18 +114,6 @@ fun PendingActionCard(
                             putAll("to" to to, "label" to ActionExecutor.navLabel(to))
                         }
                     }
-                    ActionTypes.QUERY_PARTY -> {
-                        AppField("往来对象名称", p["partyName"].orEmpty().ifEmpty { p["name"].orEmpty() }, {
-                            putAll("partyName" to it, "name" to it)
-                        })
-                    }
-                    ActionTypes.ADD_PARTY -> {
-                        AppField("对象名称", p["name"].orEmpty(), { put("name", it) })
-                        Label("对象类型")
-                        Segment(listOf("客户" to "客户（应收）", "店铺" to "店铺（应付）"), p["partyType"].orEmpty().ifEmpty { "客户" }, { put("partyType", it) })
-                        AppField("期初金额（元）", p["initial"].orEmpty().ifEmpty { "0" }, { put("initial", it) })
-                        AppField("备注", p["remark"].orEmpty(), { put("remark", it) })
-                    }
                     ActionTypes.ADD_ACCOUNT -> {
                         AppField("账户名称", p["name"].orEmpty(), { put("name", it) })
                         Pick("账户类型", p["accountType"].orEmpty().ifEmpty { "银行卡" }, Defs.ACCOUNT_TYPES.map { it to it }, { put("accountType", it) })
@@ -148,13 +133,6 @@ fun PendingActionCard(
                             putAll("moduleId" to id, "moduleName" to (m?.name ?: ""))
                         }
                         AppField("分类名称", p["categoryName"].orEmpty(), { put("categoryName", it) })
-                    }
-                    ActionTypes.DELETE_PARTY -> {
-                        Pick("要删除的往来对象", store.state.parties.firstOrNull { it.id == p["partyId"].orEmpty() }?.name ?: p["name"].orEmpty().ifEmpty { "请选择" },
-                            store.state.parties.map { it.id to "${it.name}（${it.partyType}）" }) { id ->
-                            val x = store.state.parties.firstOrNull { it.id == id }
-                            putAll("partyId" to id, "name" to (x?.name ?: ""))
-                        }
                     }
                     ActionTypes.DELETE_ACCOUNT -> {
                         Pick("要删除的账户", store.state.accounts.firstOrNull { it.id == p["accountId"].orEmpty() }?.name ?: p["name"].orEmpty().ifEmpty { "请选择" },

@@ -5,7 +5,7 @@ package com.factory.ledger
  * 只在规则解析拿不准时兜底，金额/日期等关键字段仍由规则决定并经草稿确认。
  */
 interface SemanticAdvisor {
-    /** 规则没识别到方向词时的方向判断：IN / OUT / CREDIT_AR / CREDIT_AP，拿不准则 null */
+    /** 规则没识别到方向词时的方向判断：IN / OUT，拿不准则 null */
     fun adviseDirection(text: String): String?
 
     /** 规则没命中模块时的语义匹配：返回 (moduleId, categoryId?)，拿不准则 null */
@@ -35,18 +35,14 @@ class SemanticEngine(private val embedder: TextEmbedder?) : SemanticAdvisor {
         if (embedder == null) return null
         val scores = linkedMapOf(
             "IN" to cosTo(text, IN_PROTOS),
-            "OUT" to cosTo(text, OUT_PROTOS),
-            "CREDIT_AR" to cosTo(text, CREDIT_AR_PROTOS),
-            "CREDIT_AP" to cosTo(text, CREDIT_AP_PROTOS)
+            "OUT" to cosTo(text, OUT_PROTOS)
         )
         if (scores.values.all { it < 0f }) return null
         val sorted = scores.entries.sortedByDescending { it.value }
         val top = sorted[0]
         val second = sorted[1].value
-        val threshold = if (top.key.startsWith("CREDIT")) 0.62f else 0.58f
-        val margin = if (top.key.startsWith("CREDIT")) 0.06f else 0.05f
-        if (top.value < threshold) return null
-        if (top.value - second < margin) return null
+        if (top.value < 0.58f) return null
+        if (top.value - second < 0.05f) return null
         return top.key
     }
 
@@ -102,15 +98,8 @@ class SemanticEngine(private val embedder: TextEmbedder?) : SemanticAdvisor {
             "支付电费", "买材料花了一笔钱", "给工人发工资", "付房租", "进货付款", "支付货款",
             "日常开销支出", "交水电费", "零星采购花钱"
         )
-        private val CREDIT_AR_PROTOS = listOf(
-            "张三欠我钱未收", "客户赊账未收款", "客户欠我货款", "卖货给客户钱还没收", "挂应收账款"
-        )
-        private val CREDIT_AP_PROTOS = listOf(
-            "我欠供应商钱没付", "欠老王货款未付", "进货挂应付账款", "赊购货物还没付款"
-        )
         private val NAV_PROTOS = linkedMapOf(
             "/reports" to listOf("查看报表统计", "这个月赚了多少钱", "看看本月收支汇总", "查一下本季度收入支出", "查看经营盈亏"),
-            "/parties" to listOf("看看别人欠我多少钱", "查看往来欠款", "谁还欠我钱", "客户和店铺的往来账"),
             "/ledger" to listOf("看看流水账", "查看所有收支记录", "查一下最近的账目明细"),
             "/accounts" to listOf("看看银行卡和现金余额", "各个账户还有多少钱"),
             "/settings" to listOf("打开系统设置", "备份数据", "设置访问口令"),

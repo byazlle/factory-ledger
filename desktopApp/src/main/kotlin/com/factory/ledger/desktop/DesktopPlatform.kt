@@ -1,5 +1,6 @@
 package com.factory.ledger
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
 import java.io.File
@@ -34,6 +35,12 @@ class DesktopPlatform : JvmPlatformBase() {
 
     override fun assetText(name: String): String? = try {
         javaClass.classLoader?.getResourceAsStream(name)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+    } catch (e: Throwable) {
+        null
+    }
+
+    override fun decodeImage(path: String): androidx.compose.ui.graphics.ImageBitmap? = try {
+        org.jetbrains.skia.Image.makeFromEncoded(java.io.File(path).readBytes()).toComposeImageBitmap()
     } catch (e: Throwable) {
         null
     }

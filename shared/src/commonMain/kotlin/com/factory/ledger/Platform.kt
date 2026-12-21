@@ -1,5 +1,7 @@
 package com.factory.ledger
 
+import kotlin.concurrent.Volatile
+
 /** HTTP 响应（文本 body，用于局域网 JSON 交互） */
 class HttpResult(
     val code: Int,
@@ -77,6 +79,9 @@ interface Platform {
     fun createLocalAsr(): LocalAsr?
     fun createEmbedder(): TextEmbedder?
 
+    /** 解码本地图片附件用于预览（做不了的平台返回 null） */
+    fun decodeImage(path: String): androidx.compose.ui.graphics.ImageBitmap?
+
     // ---- 局域网服务端（仅 Android / Windows 能做主机）----
     /** 启动后返回端口，失败或不支持返回 -1 */
     fun startLanServer(password: String, onInbox: () -> Unit): Int
@@ -84,6 +89,11 @@ interface Platform {
     /** 取出主机收到的待审核账本 JSON（取走即清空） */
     fun takeLanInbox(): String?
     fun localIps(): List<String>
+}
+
+/** 局域网对账用：AppRoot 启动时把当前账本导出函数挂上，供主机服务端读取 */
+object LanBridge {
+    @Volatile var stateJson: (() -> String)? = null
 }
 
 object AppEnv {
