@@ -214,13 +214,13 @@ fun VoiceScreen(
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (s in SUGGESTIONS.take(2)) {
-                                ChoiceChip(s, false, { handleText(s) })
+                                ChoiceChip(s, false, onClick = { handleText(s) })
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (s in SUGGESTIONS.drop(2)) {
-                                ChoiceChip(s, false, { handleText(s) })
+                                ChoiceChip(s, false, onClick = { handleText(s) })
                             }
                         }
                     }

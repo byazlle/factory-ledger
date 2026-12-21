@@ -133,7 +133,7 @@ fun Segment(options: List<Pair<String, String>>, selected: String, onSelect: (St
 }
 
 @Composable
-fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ChoiceChip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier.clip(RoundedCornerShape(50))
             .background(if (selected) AppColors.Primary else AppColors.Card)
