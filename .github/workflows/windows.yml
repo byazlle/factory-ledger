@@ -53,6 +53,12 @@ jobs:
         shell: bash
         run: ./gradlew :desktopApp:createDistributable --no-daemon --stacktrace
 
+      - name: Show jpackage logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Recurse desktopApp/build/compose/logs -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "==== $($_.FullName)"; Get-Content $_.FullName -Raw }
+
       - name: Package portable zip
         shell: bash
         run: |
