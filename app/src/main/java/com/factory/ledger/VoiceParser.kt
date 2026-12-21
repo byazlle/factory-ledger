@@ -44,11 +44,12 @@ object VoiceParser {
     private val RE_OWE_THEM = Regex("^(?:应付|挂应付|挂账|赊购|赊账|进货赊账)?\\s*(?:我|我方|咱|公司)?\\s*(?:还|尚)?欠\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结|未结清|先欠着|挂账|赊账)?[。.]*$")
     private val RE_AP_PREFIX = Regex("^(?:应付|挂应付|挂账)\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结)?[。.]*$")
     // 对方欠我 → 应收增加：如「张三欠我1000」「张三欠我1000块未收」「客户张三欠款1000」「应收张三1000」
-    private val RE_OWE_ME = Regex("^(?:应收|应收款|挂账|赊账|赊销|赊给|赊|销售给|卖给)?\\s*(?:客户|店铺)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:欠我|欠我方|还欠|尚欠|欠着|欠款|欠)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收款|未结|未结清|没结|没给|未付|先欠着|挂账|赊账)?[。.]*$")
+    private val RE_OWE_ME = Regex("^(?:应收|应收款|挂账|赊账|赊销|赊给|赊|销售给|卖给)?\\s*(?:客户|店铺)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:还欠我|欠我|欠我方|还欠|尚欠|欠着|欠款|欠)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收款|未结|未结清|没结|没给|未付|先欠着|挂账|赊账)?[。.]*$")
     private val RE_AR_PREFIX = Regex("^(?:应收|应收款|挂应收|挂账|赊销)\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未结)?[。.]*$")
     // 赊销 / 赊购：如「卖货给张三1000未收」「从老王进货1500未付」
-    private val RE_CREDIT_SALE = Regex("^(?:卖货给|卖给|销售给|发货给|赊给|赊销给|赊销|赊)\\s*(?:客户)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收款|未结|未结清|没给|未付|先欠着|挂账|赊账)?[。.]*$")
-    private val RE_CREDIT_PURCHASE = Regex("^(?:从|向)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:处|那里|那)?\\s*(?:进货|采购|拿货|赊购)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结|未结清|先欠着|挂账|赊账)?[。.]*$")
+    private val RE_CREDIT_SALE = Regex("^(?:卖货给|卖给|销售给|发货给)\\s*(?:客户)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收款|未结|未结清|没给|未付|先欠着|挂账|赊账)[。.]*$")
+    private val RE_CREDIT_PURCHASE = Regex("^(?:从|向)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:处|那里|那)?\\s*(?:进货|采购|拿货|赊购)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未付|没付|未结|未结清|先欠着|挂账|赊账|赊购)[。.]*$")
+    private val RE_CREDIT_SHE = Regex("^(?:赊给|赊销给|赊销|赊)\\s*(?:客户)?\\s*([\\u4e00-\\u9fa5A-Za-z0-9·]{1,10}?)\\s*(?:货款|款|钱)?\\s*$AMT\\s*(?:未收|没收|未收?款|未结|未结清|没给|未付|先欠着|挂账|赊账)?[。.]*$")
     // 以这些词开头的是收付款（现金往来），不按赊账处理
     private val RE_PAY_VERB = Regex("^(收到|收|已收|回款|付给|付|已付|归还|已还)")
 
@@ -82,6 +83,7 @@ object VoiceParser {
     private fun directionOf(s: String): String = when {
         Regex("转账|提现|转出").containsMatchIn(s) -> "TRANSFER"
         Regex("还我|还款|还钱|收回").containsMatchIn(s) -> "IN"
+        Regex("卖货|卖给|销售给|卖").containsMatchIn(s) -> "IN"
         Regex("借款|欠款|贷").containsMatchIn(s) || Regex("收|收入|回款|收到|进账").containsMatchIn(s) -> "IN"
         else -> "OUT"
     }
@@ -110,7 +112,7 @@ object VoiceParser {
         if (segs.isEmpty()) return null
         val out = mutableListOf<DraftItem>()
         for (seg in segs) {
-            val oweMe = RE_OWE_ME.matchEntire(seg) ?: RE_AR_PREFIX.matchEntire(seg) ?: RE_CREDIT_SALE.matchEntire(seg)
+            val oweMe = RE_OWE_ME.matchEntire(seg) ?: RE_AR_PREFIX.matchEntire(seg) ?: RE_CREDIT_SALE.matchEntire(seg) ?: RE_CREDIT_SHE.matchEntire(seg)
             if (oweMe != null) {
                 val name = cleanName(oweMe.groupValues[1])
                 val amt = parseAmount(oweMe.groupValues[2]) ?: return null
@@ -131,6 +133,7 @@ object VoiceParser {
             val oweThem = RE_OWE_THEM.matchEntire(seg) ?: RE_AP_PREFIX.matchEntire(seg) ?: RE_CREDIT_PURCHASE.matchEntire(seg)
             if (oweThem != null) {
                 val name = cleanName(oweThem.groupValues[1])
+                if (name in listOf("店铺", "进货", "采购", "拿货", "赊购")) return null
                 val amt = parseAmount(oweThem.groupValues[2]) ?: return null
                 if (name.isEmpty()) return null
                 val exist = parties.firstOrNull { it.name == name || it.name.contains(name) }
@@ -236,7 +239,7 @@ object VoiceParser {
         noise.forEach { r = r.replace(it, "") }
         r = r.replace(Regex("\\d+(\\.\\d+)?"), "")
         r = r.replace(Regex("[^\\u4e00-\\u9fa5]"), "")
-        r = r.replace(Regex("^[收付还欠借给项款钱货费]+"), "").replace(Regex("[项款钱货费]+$"), "")
+        r = r.replace(Regex("^[收付还欠借给从向项款钱货费]+"), "").replace(Regex("[项款钱货费]+$"), "")
         val name = r.take(6)
         return PartyHit(null, if (name.length >= 2) name else "", partyTypeOf(text), false)
     }
