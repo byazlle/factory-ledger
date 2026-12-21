@@ -61,12 +61,17 @@ jobs:
           Get-ChildItem -Recurse desktopApp/build/compose/tmp -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.txt' } | ForEach-Object { Write-Host "==== $($_.FullName)"; Get-Content $_.FullName -Raw }
 
       - name: Package portable zip
-        shell: bash
+        shell: python
         run: |
-          ls -R desktopApp/build/compose/binaries/main/app | head -30
-          cd desktopApp/build/compose/binaries/main/app
-          zip -qr ../../../../../factory-ledger-windows-x64.zip FactoryLedger
-          ls -lh ../../../../../factory-ledger-windows-x64.zip
+          import os, zipfile
+          root = 'desktopApp/build/compose/binaries/main/app'
+          out = 'factory-ledger-windows-x64.zip'
+          with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+              for base, _, files in os.walk(os.path.join(root, 'FactoryLedger')):
+                  for f in files:
+                      full = os.path.join(base, f)
+                      z.write(full, os.path.relpath(full, root).replace('\\', '/'))
+          print(out, os.path.getsize(out))
 
       - name: Try building MSI (optional)
         shell: bash
