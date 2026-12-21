@@ -30,11 +30,11 @@ compose.desktop {
             targetFormats(TargetFormat.Msi)
             packageName = "FactoryLedger"
             packageVersion = "3.0.0"
-            description = "厂区收支台账（Windows 桌面版）"
+            description = "Factory Ledger for Windows"
             vendor = "FactoryLedger"
             modules("java.sql", "java.naming")
             windows {
-                menuGroup = "厂区收支台账"
+                menuGroup = "Factory Ledger"
                 shortcut = true
                 upgradeUuid = "6f2d1a7c-8a3e-4a51-9c2b-2f7d1b0e9a41"
             }
