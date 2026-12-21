@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p app/libs
           curl -L --retry 3 -o app/libs/sherpa-onnx-2.0.4.aar \
-            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
           ls -lh app/libs/
 
       - name: Pack SenseVoice model as Release asset (not bundled in APK)
