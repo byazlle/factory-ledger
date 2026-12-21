@@ -371,11 +371,13 @@ private fun AccountFormDialog(store: LedgerStore, editing: Account?, onDismiss: 
 fun SettingsScreen(
     store: LedgerStore,
     speech: SpeechController,
+    embedManager: EmbeddingManager,
     onOpenLogs: () -> Unit,
     onOpenModules: () -> Unit,
     onOpenGuide: () -> Unit,
     onDownloadModel: () -> Unit,
-    modelReady: Boolean
+    modelReady: Boolean,
+    embedReady: Boolean
 ) {
     val ctx = LocalContext.current
     var showPwdDialog by remember { mutableStateOf<String?>(null) } // set / change / close
@@ -404,6 +406,9 @@ fun SettingsScreen(
     val downloading = ModelManager.downloading.value
     val percent = ModelManager.percent.value
     val dlStatus = ModelManager.status.value
+    val embDownloading = EmbeddingManager.downloading.value
+    val embPercent = EmbeddingManager.percent.value
+    val embStatus = EmbeddingManager.status.value
 
     Column(Modifier.fillMaxSize().background(AppColors.Bg).padding(horizontal = 12.dp).verticalScroll(rememberScrollState())) {
         Text("设置", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text, modifier = Modifier.padding(vertical = 10.dp))
@@ -487,6 +492,65 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(10.dp))
 
+        // 语义理解模型（Embedding）
+        AppCard {
+            Text("语义理解模型（Embedding）", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = AppColors.Text)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "bge-base-zh-v1.5（INT8，约 98MB，768 维）：规则没听懂时辅助判断意图/方向，并按语义匹配你自定义的模块和分类。未安装时仅用规则解析。",
+                fontSize = 12.sp, color = AppColors.Muted
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(if (embedReady) "语义模型：已安装" else "语义模型：未安装（约 98MB）", fontSize = 13.sp, color = AppColors.Text, fontWeight = FontWeight.Medium)
+            if (embDownloading) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = embPercent / 100f,
+                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                    color = AppColors.Primary,
+                    trackColor = AppColors.Secondary
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$embPercent%", fontSize = 12.sp, color = AppColors.Primary, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { embedManager.cancelDownload() }, shape = RoundedCornerShape(10.dp)) {
+                        Text("暂停下载", fontSize = 12.sp)
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            if (EmbeddingManager.downloading.value) {
+                                toast(ctx, "语义模型正在后台下载，当前 ${EmbeddingManager.percent.value}%")
+                            } else {
+                                val manifest = embedManager.readManifest()
+                                if (manifest == null) toast(ctx, "缺少语义模型清单，无法下载")
+                                else {
+                                    embedManager.startDownload(manifest)
+                                    toast(ctx, "已开始后台下载语义模型，可继续使用其他功能")
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary)
+                    ) { Text(if (embedReady) "重新下载语义模型" else "后台下载 / 继续下载", fontSize = 13.sp) }
+                    if (embedReady) {
+                        OutlinedButton(
+                            onClick = { embedManager.deleteModel(); toast(ctx, "语义模型已删除") },
+                            shape = RoundedCornerShape(10.dp)
+                        ) { Text("删除模型", fontSize = 13.sp) }
+                    }
+                }
+                if (embStatus.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(embStatus, fontSize = 11.sp, color = AppColors.Muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
         // 模块与分类
         AppCard(modifier = Modifier.clickable { onOpenModules() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -551,7 +615,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text("厂区收支台账 · 手机端 v2.1.1", fontSize = 11.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 80.dp))
+        Text("厂区收支台账 · 手机端 v2.2.0", fontSize = 11.sp, color = AppColors.Muted, modifier = Modifier.padding(bottom = 80.dp))
     }
 
     val mode = showPwdDialog

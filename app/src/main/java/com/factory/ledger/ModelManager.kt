@@ -26,7 +26,7 @@ class ModelManager(private val context: Context) {
     companion object {
         private const val TAG = "ModelManager"
         private const val ASSET_MANIFEST = "model_manifest.json"
-        private val MIRRORS = listOf(
+        val MIRRORS = listOf(
             "https://gh-proxy.com/",
             "https://github.cnxiaobai.com/",
             "https://ghproxy.053000.xyz/",

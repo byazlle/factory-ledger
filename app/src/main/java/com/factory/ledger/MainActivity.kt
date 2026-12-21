@@ -58,6 +58,12 @@ fun AppRoot(store: LedgerStore, speech: SpeechController) {
     val readyTick = ModelManager.readyTick.value
     LaunchedEffect(readyTick) { modelReady = speech.modelManager.modelReady() }
 
+    val embedManager = remember { EmbeddingManager(ctx) }
+    val semantic = remember { SemanticEngine(ctx) }
+    var embedReady by remember { mutableStateOf(embedManager.modelReady()) }
+    val embedTick = EmbeddingManager.readyTick.value
+    LaunchedEffect(embedTick) { embedReady = embedManager.modelReady() }
+
     fun startDownload() {
         if (ModelManager.downloading.value) {
             toast(ctx, "离线语音包正在后台下载，当前 ${ModelManager.percent.value}%")
@@ -91,6 +97,7 @@ fun AppRoot(store: LedgerStore, speech: SpeechController) {
             "/settings" -> page = "settings"
             "/modules" -> page = "modules"
             "/guide" -> page = "guide"
+            "/logs" -> { page = "settings"; showLogs = true }
             else -> page = "voice"
         }
     }
@@ -106,6 +113,8 @@ fun AppRoot(store: LedgerStore, speech: SpeechController) {
                     "voice" -> VoiceScreen(
                         store = store,
                         speech = speech,
+                        semantic = semantic,
+                        embedReady = embedReady,
                         onNavigate = { navigate(it) },
                         onDownload = { startDownload() },
                         modelReady = modelReady
@@ -116,11 +125,13 @@ fun AppRoot(store: LedgerStore, speech: SpeechController) {
                     "settings" -> SettingsScreen(
                         store = store,
                         speech = speech,
+                        embedManager = embedManager,
                         onOpenLogs = { showLogs = true },
                         onOpenModules = { page = "modules" },
                         onOpenGuide = { page = "guide" },
                         onDownloadModel = { startDownload() },
-                        modelReady = modelReady
+                        modelReady = modelReady,
+                        embedReady = embedReady
                     )
                     "modules" -> ModulesScreen(store, onBack = { page = "settings" })
                     "guide" -> GuideScreen(onBack = { page = "settings" })

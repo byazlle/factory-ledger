@@ -37,6 +37,7 @@ class LedgerStore(private val context: Context) {
         if (st.logs == null) st = st.copy(logs = emptyList())
         if (st.chat == null) st = st.copy(chat = emptyList())
         if (st.drafts == null) st = st.copy(drafts = emptyList())
+        if (st.pending == null) st = st.copy(pending = emptyList())
         if (st.modules.isNullOrEmpty()) st = st.copy(modules = Defs.MODULES)
         if (st.categories.isNullOrEmpty()) st = st.copy(categories = Defs.CATEGORIES)
         if (st.settings == null) st = st.copy(settings = AppSettings())
@@ -282,6 +283,19 @@ class LedgerStore(private val context: Context) {
 
     fun setDrafts(list: List<DraftItem>) {
         update { it.copy(drafts = list) }
+    }
+
+    // ---------- 待确认操作 ----------
+    fun addPending(action: PendingAction) {
+        update { it.copy(pending = it.pending + action) }
+    }
+
+    fun updatePending(action: PendingAction) {
+        update { s -> s.copy(pending = s.pending.map { if (it.id == action.id) action else it }) }
+    }
+
+    fun removePending(id: String) {
+        update { s -> s.copy(pending = s.pending.filterNot { it.id == id }) }
     }
 
     fun setPassword(hash: String?) {

@@ -36,7 +36,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-private val SUGGESTIONS = listOf("收到客户货款 2000", "店铺进货 1500", "王某借款 3000", "现金付电费 480")
+private val SUGGESTIONS = listOf("收到客户货款 2000", "张三欠我 1000 未收", "我欠老王 1500", "现金付电费 480")
 
 private fun navName(to: String): String = when (to) {
     "/ledger" -> "台账"; "/parties" -> "往来"; "/accounts" -> "账户"
@@ -81,6 +81,8 @@ private fun DayDivider(label: String) {
 fun VoiceScreen(
     store: LedgerStore,
     speech: SpeechController,
+    semantic: SemanticEngine,
+    embedReady: Boolean,
     onNavigate: (String) -> Unit,
     onDownload: () -> Unit,
     modelReady: Boolean
@@ -102,6 +104,15 @@ fun VoiceScreen(
     var showHistory by remember { mutableStateOf(false) }
     var showEngineDialog by remember { mutableStateOf(false) }
     var confirmClearChat by remember { mutableStateOf(false) }
+    var backupText by remember { mutableStateOf("") }
+    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(backupText.toByteArray(Charsets.UTF_8)) }
+                toast(ctx, "备份包已导出")
+            } catch (e: Exception) { toast(ctx, "导出失败") }
+        }
+    }
 
     val chat = store.state.chat
     val engine = store.speechEngine()
@@ -136,8 +147,11 @@ fun VoiceScreen(
         val text = raw.trim()
         if (text.isEmpty()) return
         store.appendChat("user", text)
-        val res = VoiceParser.parse(text, store.state.accounts, store.state.parties, store.today(),
-            store.state.modules, store.state.categories)
+        val advisor: SemanticAdvisor? = if (embedReady) semantic else null
+        val res = VoiceParser.parse(
+            text, store.state.accounts, store.state.parties, store.today(),
+            store.state.modules, store.state.categories, store.state.txns, advisor
+        )
         when (res) {
             is ParseResult.Entries -> {
                 drafts.addAll(res.entries)
@@ -148,36 +162,28 @@ fun VoiceScreen(
                     entriesDetail(res.entries)
                 )
             }
-            is ParseResult.Navigate -> {
-                onNavigate(res.to)
-                store.appendChat("assistant", "已进入「${navName(res.to)}」。")
+            is ParseResult.Action -> {
+                store.addPending(res.action)
+                store.appendChat(
+                    "assistant",
+                    "已生成待确认操作「${res.action.title}」，请核对/修改后点「确认执行」。",
+                    describeAction(res.action, store)
+                )
             }
-            is ParseResult.AddParty -> {
-                if (store.state.parties.any { it.name == res.name }) {
-                    store.appendChat("assistant", "人物「${res.name}」已经存在，可直接挂到流水里。")
+            ParseResult.Empty -> {
+                val navRoute = if (embedReady) semantic.adviseNavigate(text) else null
+                if (navRoute != null) {
+                    val a = VoiceParser.navigateAction(navRoute)
+                    store.addPending(a)
+                    store.appendChat(
+                        "assistant",
+                        "我理解你想去「${ActionExecutor.navLabel(navRoute)}」，已生成待确认操作，请确认。",
+                        describeAction(a, store)
+                    )
                 } else {
-                    store.addParty(Party(name = res.name, partyType = res.type))
-                    store.appendChat("assistant", "已新增人物：${res.name}（${res.type}）。")
+                    store.appendChat("assistant", "没识别到金额或可执行的操作，可换个说法，或点＋用键盘输入。")
                 }
             }
-            is ParseResult.AddAccount -> {
-                store.addAccount(Account(name = res.name, accountType = VoiceParser.accountTypeOf(res.name)))
-                store.appendChat("assistant", "已新增账户：${res.name}。")
-            }
-            is ParseResult.AddModule -> {
-                val dup = store.state.modules.any { it.name == res.name }
-                if (dup) {
-                    store.appendChat("assistant", "模块「${res.name}」已经存在，可在台账模块管理里查看。")
-                } else {
-                    store.saveModule(null, res.name, res.direction, emptyList())
-                    store.appendChat("assistant", "已新增模块：${res.name}（${dirLabel(res.direction)}）。可在「模块与分类」里继续给它加分类。")
-                }
-            }
-            is ParseResult.QueryParty -> {
-                onNavigate("/parties")
-                store.appendChat("assistant", "已在往来里查看「${res.name}」，下面可核对其账目。")
-            }
-            ParseResult.Empty -> store.appendChat("assistant", "没识别到金额或指令，可换个说法，或点键盘手动输入。")
         }
     }
 
@@ -300,6 +306,30 @@ fun VoiceScreen(
         syncDrafts()
     }
 
+    fun confirmAction(a: PendingAction) {
+        if (a.type == ActionTypes.EXPORT_BACKUP) {
+            backupText = store.exportBackupJson()
+            store.removePending(a.id)
+            exportBackupLauncher.launch("台账备份-${store.today()}.json")
+            store.appendChat("assistant", "已打开系统保存界面，请选择备份文件保存位置。")
+            return
+        }
+        val msg = ActionExecutor.execute(store, a)
+        store.removePending(a.id)
+        store.appendChat("assistant", msg)
+        when (a.type) {
+            ActionTypes.NAVIGATE -> onNavigate(a.params["to"].orEmpty())
+            ActionTypes.QUERY_PARTY -> onNavigate("/parties")
+            ActionTypes.SET_ENGINE -> {
+                val eng = a.params["engine"].orEmpty()
+                if (eng == "offline" && !modelReady) {
+                    toast(ctx, "离线语音包未下载，已开始后台下载")
+                    onDownload()
+                }
+            }
+        }
+    }
+
     if (showHistory) {
         ChatHistoryView(store, onBack = { showHistory = false })
         return
@@ -370,7 +400,7 @@ fun VoiceScreen(
         // ---------- 聊天区 ----------
         val listState = rememberLazyListState()
         val grouped = chat.groupBy { dayKey(it.at) }
-        LaunchedEffect(chat.size, drafts.size) {
+        LaunchedEffect(chat.size, drafts.size, store.state.pending.size) {
             delay(80)
             val cnt = listState.layoutInfo.totalItemsCount
             if (cnt > 0) listState.animateScrollToItem(cnt - 1)
@@ -380,7 +410,7 @@ fun VoiceScreen(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
         ) {
-            if (chat.isEmpty() && drafts.isEmpty()) {
+            if (chat.isEmpty() && drafts.isEmpty() && store.state.pending.isEmpty()) {
                 item {
                     Column(
                         Modifier.fillParentMaxSize().padding(bottom = 80.dp),
@@ -396,7 +426,7 @@ fun VoiceScreen(
                         Spacer(Modifier.height(16.dp))
                         Text("有什么我能帮你的吗？", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = AppColors.Text)
                         Spacer(Modifier.height(6.dp))
-                        Text("说一句就能记账，也能新增人物、账户、模块、查账目。", fontSize = 13.sp, color = AppColors.Muted)
+                        Text("记账、赊账、建对象、改模块、对账、查报表都能说；所有操作先确认再执行。", fontSize = 13.sp, color = AppColors.Muted)
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (s in SUGGESTIONS.take(2)) {
@@ -460,6 +490,34 @@ fun VoiceScreen(
                         Spacer(Modifier.height(2.dp))
                         Text(timeOfDay(msg.at), fontSize = 10.sp, color = AppColors.Muted)
                     }
+                }
+            }
+
+            val pendingList = store.state.pending
+            if (pendingList.isNotEmpty()) {
+                item(key = "pending-title") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "待确认操作（${pendingList.size}）", fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                            color = AppColors.Text, modifier = Modifier.weight(1f)
+                        )
+                        Text("确认前可修改，不会自动执行", fontSize = 11.sp, color = AppColors.Muted)
+                    }
+                }
+                items(pendingList, key = { it.id }) { a ->
+                    PendingActionCard(
+                        store = store,
+                        action = a,
+                        onUpdate = { store.updatePending(it) },
+                        onConfirm = { confirmAction(a) },
+                        onCancel = {
+                            store.removePending(a.id)
+                            store.appendChat("assistant", "已取消操作：${a.title}")
+                        }
+                    )
                 }
             }
 
@@ -704,6 +762,7 @@ fun VoiceScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = AppColors.Destructive),
                     onClick = {
                         store.setChat(emptyList()); drafts.clear(); syncDrafts()
+                        store.state.pending.forEach { p -> store.removePending(p.id) }
                         confirmClearChat = false
                     }
                 ) { Text("清空", color = Color.White) }

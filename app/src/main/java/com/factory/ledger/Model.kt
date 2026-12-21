@@ -64,6 +64,33 @@ data class LogEntry(
     val operatedAt: String = ""
 )
 
+/** 语音指令生成的待确认操作：必须用户确认后才执行，确认前所有参数可修改 */
+data class PendingAction(
+    val id: String = "",
+    val type: String = "",
+    val title: String = "",
+    val params: Map<String, String> = emptyMap(),
+    val createdAt: Long = 0L
+)
+
+object ActionTypes {
+    const val NAVIGATE = "NAVIGATE"
+    const val QUERY_PARTY = "QUERY_PARTY"
+    const val ADD_PARTY = "ADD_PARTY"
+    const val ADD_ACCOUNT = "ADD_ACCOUNT"
+    const val ADD_MODULE = "ADD_MODULE"
+    const val ADD_CATEGORY = "ADD_CATEGORY"
+    const val DELETE_PARTY = "DELETE_PARTY"
+    const val DELETE_ACCOUNT = "DELETE_ACCOUNT"
+    const val DELETE_MODULE = "DELETE_MODULE"
+    const val RECONCILE_TXN = "RECONCILE_TXN"
+    const val DELETE_TXN = "DELETE_TXN"
+    const val RESTORE_TXN = "RESTORE_TXN"
+    const val SET_ARCHIVE = "SET_ARCHIVE"
+    const val SET_ENGINE = "SET_ENGINE"
+    const val EXPORT_BACKUP = "EXPORT_BACKUP"
+}
+
 data class ChatMsg(
     val id: String = "",
     val role: String = "user",
@@ -106,7 +133,9 @@ data class AppState(
     /** 资金模块，可自定义 */
     val modules: List<ModuleDef> = Defs.MODULES,
     /** 模块下的分类，可自定义 */
-    val categories: List<CategoryDef> = Defs.CATEGORIES
+    val categories: List<CategoryDef> = Defs.CATEGORIES,
+    /** 待确认的语音操作：确认后才执行，确认前可修改参数 */
+    val pending: List<PendingAction> = emptyList()
 )
 
 data class ModuleDef(val id: String, val name: String, val direction: String, val desc: String = "")
